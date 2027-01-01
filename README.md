@@ -6,6 +6,11 @@
   <!-- repo-tagline:end -->
 </p>
 
+<p align="center">
+  <a href="https://github.com/tsilva/turbotoot/actions/workflows/ci.yml"><img src="https://github.com/tsilva/turbotoot/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status" /></a>
+  <a href=".github/workflows/ci.yml"><img src="https://img.shields.io/badge/Node.js-24-43853d" alt="Tested with Node.js 24" /></a>
+</p>
+
 Pick a poop driver and race through a vertical loop, a corkscrew and two split paths. Classic gives everyone three laps. Knockout drops the last two drivers after each of the first two laps, leaving a final duel.
 
 ![Three floating cubes showing a fizz blast, a crown and a plunger](gameplay.jpg)

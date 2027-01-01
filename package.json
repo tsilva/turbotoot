@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node build.cjs",
     "dev": "node build.cjs && node serve.cjs",
-    "test": "node build.cjs && node audit.cjs && node stunt-check.cjs && node weapon-check.cjs && node moves-check.cjs"
+    "test": "node build.cjs && node bundle-check.cjs && node audit.cjs && node stunt-check.cjs && node weapon-check.cjs && node moves-check.cjs"
   },
   "dependencies": {
     "@fontsource/lilita-one": "5.2.5",

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "vercel-project-id": "prj_QdE0y4qZ6yw144jX1LeKcA7z1L6S",
+  "websites": {
+    "turbotoot.tsilva.eu": {
+      "url": "https://turbotoot.tsilva.eu/",
+      "ga4-expectation": "required",
+      "sentry-expectation": "required"
+    }
+  },
+  "ci": {
+    "commands": [
+      { "id": "test", "command": "pnpm test" }
+    ]
+  }
+}
