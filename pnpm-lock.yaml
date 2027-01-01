@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@fontsource/lilita-one':
-        specifier: 5.2.5
-        version: 5.2.5
+        specifier: 6.0.0
+        version: 6.0.0
       '@fontsource/nunito':
         specifier: 5.2.5
         version: 5.2.5
@@ -180,8 +180,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@fontsource/lilita-one@5.2.5':
-    resolution: {integrity: sha512-TkBlCDDJtYz+2g4yC55ZfQsAdQkgCrPz2VZAA8L+KJputlXy2+TQ2s5qH2Kdx48BGg71RkWateCCHLUtltgEbw==}
+  '@fontsource/lilita-one@6.0.0':
+    resolution: {integrity: sha512-L7qmkmDPrnTnUnUywuVdlF8emNbTy4zqe6W6uSCwz9SS5VHQ60hvq8ZA0eQIHxOTx+Ed+QbMslcdlc5w6qQfXA==}
 
   '@fontsource/nunito@5.2.5':
     resolution: {integrity: sha512-KeB3US1uHB3GpVo0FewYRtHpG+UZJiRqu4xzvCRkZ8ceJPTx7lf0ZsKKWpvXCMALUJSeaD/ol/BSvLaqli5ZRQ==}
@@ -274,7 +274,7 @@ snapshots:
   '@esbuild/win32-x64@0.25.12':
     optional: true
 
-  '@fontsource/lilita-one@5.2.5': {}
+  '@fontsource/lilita-one@6.0.0': {}
 
   '@fontsource/nunito@5.2.5': {}
 
