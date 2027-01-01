@@ -37,3 +37,5 @@ Open the printed address in a WebGL 2 browser. Choose **Start Race** and hold **
 Hold drift while turning, then release when sparks fly. For a shortcut through the loop, drift onto a cyan rail. Tap the same control in midair to spin and earn a landing boost.
 
 Run `pnpm test` to build and check the game. Open `dist/index.html` to play offline with the music and sounds included.
+
+See [web delivery](DELIVERY.md) for the split web build, asset checks and release requirements.

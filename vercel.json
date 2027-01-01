@@ -1,1 +1,19 @@
-{"git":{"deploymentEnabled":false},"outputDirectory":"dist"}
+{
+  "git": { "deploymentEnabled": false },
+  "outputDirectory": "dist/origin",
+  "headers": [
+    {
+      "source": "/",
+      "headers": [
+        { "key": "Link", "value": "<https://assets-turbotoot.tsilva.eu>; rel=preconnect; crossorigin" },
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/(robots.txt|sitemap.xml)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    }
+  ]
+}

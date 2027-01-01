@@ -1090,10 +1090,20 @@ function particles(dt){
  }
 }
 let score,scoreGain,scoreBuffer,scoreStart=0,scoreOffset=0,scoreOn=true
+// The offline build embeds audio. The web build requests it only on demand.
+let scoreLoading=false
+async function audioBytes(source){
+ if(!source.startsWith('https://')&&!source.startsWith('/site-assets/'))return Uint8Array.from(atob(source),c=>c.charCodeAt(0)).buffer
+ const response=await fetch(source,{credentials:'omit',redirect:'error'})
+ if(!response.ok)throw Error('Audio unavailable')
+ return response.arrayBuffer()
+}
 function loadScore(){
+ scoreLoading=true
  scoreGain=audio.createGain();scoreGain.gain.value=.29;scoreGain.connect(bus)
- const data=Uint8Array.from(atob('RACE_MUSIC'),c=>c.charCodeAt(0))
- audio.decodeAudioData(data.buffer).then(buffer=>{scoreBuffer=buffer;syncMusic()}).catch(()=>{$('music').hidden=true})
+ audioBytes('RACE_MUSIC').then(data=>audio.decodeAudioData(data))
+ .then(buffer=>{scoreBuffer=buffer;syncMusic()})
+ .catch(()=>{scoreOn=false;scoreLoading=false;scoreGain.disconnect();$('music').hidden=true})
 }
 function syncMusic(reset=false){
  const play=!mute&&scoreOn&&['count','racing','victory'].includes(mode)
@@ -1102,6 +1112,7 @@ function syncMusic(reset=false){
  score.stop();score=null
  }
  if(reset)scoreOffset=0
+ if(play&&audio&&!scoreBuffer&&!scoreLoading)loadScore()
  if(play&&scoreBuffer&&!score){
  score=audio.createBufferSource();score.buffer=scoreBuffer;score.loop=true;score.connect(scoreGain)
  scoreStart=audio.currentTime;score.start(0,scoreOffset)
@@ -1142,7 +1153,7 @@ function audioOn(){
  if(mute)return
  try{
  if(!audio){
- audio=new AudioContext();decodeFarts();bus=audio.createGain();bus.gain.value=.43;bus.connect(audio.destination);loadScore()
+ audio=new AudioContext();decodeFarts();bus=audio.createGain();bus.gain.value=.43;bus.connect(audio.destination)
  noise=audio.createBuffer(1,audio.sampleRate,audio.sampleRate)
  let d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1
  }
@@ -1159,9 +1170,7 @@ function sound(freq,end,len,vol=.16,type='sine',delay=0){
 }
 let samples,previousClip=-1,activeSound
 function decodeFarts(){
- const raw=atob('FART_SAMPLES')
- const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0))
- audio.decodeAudioData(bytes.buffer).then(b=>samples=b).catch(()=>{})
+ audioBytes('FART_SAMPLES').then(data=>audio.decodeAudioData(data)).then(b=>samples=b).catch(()=>{})
 }
 function cutSound(){
  if(!activeSound)return
