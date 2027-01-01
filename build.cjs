@@ -56,7 +56,10 @@ function web(local = false) {
   const styles = publish('game.css', 'text/css',
     esbuild.transformSync(css, {loader:'css', minify:true}).code +
     fonts.map(f=>'/*!\n'+f.license+'\n*/').join('\n'))
+  const manifest = JSON.stringify({objects}) + '\n'
+  const digest = hash(manifest)
   const tags = [
+    local ? '' : '<meta name="release-manifest" content="' + cdn + '/site-assets/' + digest + '/publication.json?v=' + digest + '">',
     '<meta name="release" content="' + release + '">',
     '<meta name="description" content="Race a fart-powered kart through loops and split tracks against five rivals. Play Classic or Knockout with touch or keyboard controls.">',
     '<link rel="canonical" href="' + site + '/">',
@@ -85,9 +88,8 @@ function web(local = false) {
       }
     }
   }
-  const manifest = JSON.stringify({objects}) + '\n'
   write(output + 'publication/publication.json', manifest)
-  console.log('Publication SHA-256', hash(manifest))
+  console.log('Publication SHA-256', digest)
 }
 if (process.argv.includes('--local')) web(true)
 else {

@@ -1,11 +1,17 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
+const path = require('node:path')
 const { createHash } = require('node:crypto')
 const { gzipSync } = require('node:zlib')
 const { site, cdn, immutable, revalidate } = require('./delivery.cjs')
 const config = require('./vercel.json')
 const hash = data => createHash('sha256').update(data).digest('hex')
-const read = file => fs.readFileSync('dist/' + file)
+const read = file => {
+  const full = path.resolve('dist', file)
+  assert.equal(fs.realpathSync(full), full)
+  assert.ok(fs.lstatSync(full).isFile())
+  return fs.readFileSync(full)
+}
 const manifest = read('publication/publication.json')
 const { objects } = JSON.parse(manifest)
 const expected = {
@@ -27,6 +33,8 @@ for (const rule of config.headers) {
 assert.equal(config.headers.find(h => h.source === '/').headers.find(h => h.key === 'Link').value,
   '<' + cdn + '>; rel=preconnect; crossorigin')
 assert.ok(page.includes('<meta name="release" content="' + release + '">'))
+const digest = hash(manifest)
+assert.ok(page.includes('<meta name="release-manifest" content="' + cdn + '/site-assets/' + digest + '/publication.json?v=' + digest + '">'))
 assert.ok(page.includes('<link rel="preconnect" href="' + cdn + '" crossorigin>'))
 assert.ok(read('origin/robots.txt').includes(site + '/sitemap.xml'))
 assert.ok(read('origin/sitemap.xml').includes('<loc>' + site + '/</loc>'))

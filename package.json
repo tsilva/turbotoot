@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node build.cjs",
     "dev": "node build.cjs --local && node serve.cjs",
-    "test": "node build.cjs && node bundle-check.cjs && node web-check.cjs && node audit.cjs && node stunt-check.cjs && node weapon-check.cjs && node moves-check.cjs",
+    "test": "node build.cjs && node bundle-check.cjs && node prebuilt-check.cjs && node audit.cjs && node stunt-check.cjs && node weapon-check.cjs && node moves-check.cjs",
     "build:web": "node build.cjs --web-only"
   },
   "dependencies": {

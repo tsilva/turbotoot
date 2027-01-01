@@ -4,7 +4,9 @@ Run `npm run dev -- --port auto` to test the web build on loopback. It serves th
 
 ## Build and check
 
-Run `pnpm build:web` and `node web-check.cjs`. The check enforces a 230,000-byte menu budget with gzip for text and uncompressed transfer of the two WOFF2 files. It verifies the asset names, lengths, digests, URLs and caching directives. Run `pnpm test` to include the standalone game and race simulations.
+Run `pnpm build:web` and `node web-check.cjs`. The check enforces a 230,000-byte menu budget with gzip for text and uncompressed transfer of the two WOFF2 files. It verifies the asset names, lengths, digests, URLs and caching directives. Run `node prebuilt-check.cjs` after the web build to rehearse packaging in disposable directories. Run `pnpm test` for all checks, including the standalone game and race simulations.
+
+In the Actions build step, run `node prebuilt.cjs` after generating the final assets. It checks the HTML against the exact manifest SHA-256, copies only the three origin files into `.vercel/output/static`, writes the version 3 routing configuration and copies the manifest and six objects to `$RUNNER_TEMP/turbotoot-release-assets`. Prepare the project link in `.vercel/` first. Both output directories must be new. Packaging does not publish assets or authorize staging.
 
 | Output | Destination |
 | --- | --- |
