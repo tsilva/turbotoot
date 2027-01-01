@@ -1,0 +1,7 @@
+name: Repository checks
+description: Run tests
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: pnpm test
