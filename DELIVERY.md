@@ -19,6 +19,8 @@ Never deploy the whole `dist` directory. Keep source maps private. A local build
 
 ## Release requirements
 
+The local edge verifier identifies itself as TurboToot-Release-Verification and sends the production Origin header for R2 requests. Its diagnostics include the HTTP status and Cloudflare mitigation flag. Challenges fail verification even with HTTP 200. Preserve this customization when refreshing the shared template.
+
 Use the owner-only Production delivery workflow on the first attempt of a fresh dispatch against the latest green main commit. The sync job uses the pinned Vercel broker with no forwarded deployment token. The build receives only the public GA4 measurement ID and Sentry DSN. The small browser client captures unhandled errors on the production origin. Analytics stays off until a player opts in through the dialog footer. The shared source map tool encrypts the map and its matching script before artifact upload.
 
 Run the Production Lighthouse workflow after promotion. Its audit dependencies live under `scripts/lighthouse` and install only for selected audits. All three samples must match the promoted release and load hashed CSS and JavaScript from the asset hostname. Until automatic invalidation is registered and verified, the release check requires a cache bypass on HTML. Immutable asset checks still require an edge hit. Keep Vercel Git deployment disabled and retain authentication and cache bypass on protected deployments. The checks below are required before public launch.

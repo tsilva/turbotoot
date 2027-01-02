@@ -37,10 +37,18 @@ def get(url, headers=None):
     connection = http.client.HTTPSConnection(target.hostname, timeout=12)
     try:
         path = target.path + ("?" + target.query if target.query else "")
-        connection.request("GET", path, headers=headers or {})
+        request_headers = {
+            "User-Agent": "TurboToot-Release-Verification/1.0 (+https://github.com/tsilva/turbotoot)",
+            "Accept": "*/*",
+            **(headers or {}),
+        }
+        if target.hostname == "assets-turbotoot.tsilva.eu":
+            request_headers["Origin"] = "https://turbotoot.tsilva.eu"
+        connection.request("GET", path, headers=request_headers)
         response = connection.getresponse()
-        require(response.status == 200 and not response.getheader("cf-mitigated"),
-                "Unexpected response for " + target.path)
+        mitigated = response.getheader("cf-mitigated") is not None
+        require(response.status == 200 and not mitigated,
+                f"HTTP {response.status}, mitigated={mitigated} for {target.hostname}{target.path}")
         body = response.read(16 * 1024 * 1024 + 1)
         require(0 < len(body) <= 16 * 1024 * 1024, "Unexpected response size")
         return response.headers, body

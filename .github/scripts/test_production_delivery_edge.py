@@ -48,6 +48,27 @@ class EdgeTests(unittest.TestCase):
         self.headers["cf-cache-status"] = "DYNAMIC"
         self.check()
 
+    def test_public_probe_identifies_itself_and_rejects_challenges(self):
+        with patch.object(edge.http.client, "HTTPSConnection") as factory:
+            client = factory.return_value
+            response = client.getresponse.return_value
+            response.read.return_value = b"ok"
+            response.status = 200
+            response.getheader.return_value = None
+            edge.get("https://assets-turbotoot.tsilva.eu/bundle?v=123")
+            headers = client.request.call_args.kwargs["headers"]
+            self.assertIn("TurboToot-Release-Verification", headers["User-Agent"])
+            self.assertEqual(headers["Origin"], "https://turbotoot.tsilva.eu")
+            edge.get("https://turbotoot.tsilva.eu/", {"Cookie": "cache_probe=1"})
+            headers = client.request.call_args.kwargs["headers"]
+            self.assertNotIn("Origin", headers)
+            self.assertEqual(headers["Cookie"], "cache_probe=1")
+            for status, value in [(403, None), (200, "challenge"), (403, "challenge")]:
+                response.status = status
+                response.getheader.return_value = value
+                with self.assertRaisesRegex(ValueError, f"HTTP {status}, mitigated={value is not None}"):
+                    edge.get(self.url)
+
     def test_stale_mixed_missing_and_wrong_bytes(self):
         good = self.html
         for html in (good.replace(b"gha-15", b"gha-14"), good.replace(b"app.js", b"other.js"),
