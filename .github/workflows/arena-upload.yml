@@ -1,6 +1,13 @@
 name: Publish the verified arena
 on:
   workflow_call:
+    inputs:
+      previous:
+        required: true
+        type: string
+      module_sha256:
+        required: true
+        type: string
 permissions: {}
 jobs:
   publish:
@@ -34,14 +41,31 @@ jobs:
                 .repository.id==1520966559 and .head_repository.id==1520966559 and
                 .path==".github/workflows/ci.yml" and .status=="completed" and .run_attempt==1 and .conclusion=="success") | .id')
           [[ "$run" =~ ^[0-9]+$ ]]
-          echo "run=$run" >> "$GITHUB_OUTPUT"
+          record=$(gh api "$repo/actions/runs/$run/artifacts?name=turbotoot-arena" |
+            jq -er --arg run "$run" --arg sha "$GITHUB_SHA" '
+              select(.total_count==1) | .artifacts[0] |
+              select(.name=="turbotoot-arena" and .expired==false and .size_in_bytes<500000 and
+                (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha and
+                .workflow_run.repository_id==1520966559 and .workflow_run.head_repository_id==1520966559) |
+              [.id,.digest] | @tsv')
+          read -r artifact digest <<< "$record"
+          [[ "$artifact" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "CI $run artifact $artifact $digest"
+          printf 'run=%s\nartifact=%s\n' "$run" "$artifact" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
           run-id: ${{ steps.verify.outputs.run }}
-          name: turbotoot-arena
+          artifact-ids: ${{ steps.verify.outputs.artifact }}
+          merge-multiple: true
+          digest-mismatch: error
           path: artifact
       - name: Publish only the prebuilt module to the arena Worker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ inputs.previous }}
+          MODULE_SHA256: ${{ inputs.module_sha256 }}
+          ARTIFACT_ID: ${{ steps.verify.outputs.artifact }}
         shell: python3 -I {0}
         run: |
           import base64, hashlib, json, os, pathlib, re, secrets, urllib.error, urllib.parse, urllib.request
@@ -69,6 +93,7 @@ jobs:
               expected = {
                   "iss": "https://token.actions.githubusercontent.com", "aud": audience,
                   "repository": "tsilva/turbotoot", "repository_id": "1520966559", "repository_owner_id": "26742",
+                  "actor_id": "26742", "run_attempt": "1", "runner_environment": "github-hosted",
                   "event_name": "workflow_dispatch", "ref": "refs/heads/main", "sha": os.environ["GITHUB_SHA"],
                   "environment": "Production", "sub": "repo:tsilva@26742/turbotoot@1520966559:environment:Production",
                   "workflow_ref": "tsilva/turbotoot/.github/workflows/arena-delivery.yml@refs/heads/main",
@@ -84,7 +109,19 @@ jobs:
               if path.is_symlink() or not 0 < path.stat().st_size < 500000:
                   raise ValueError()
               module = path.read_bytes()
-              print("Arena SHA256", hashlib.sha256(module).hexdigest())
+              digest = hashlib.sha256(module).hexdigest()
+              previous = os.environ["PREVIOUS"]
+              uuid = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
+              if not re.fullmatch(uuid, previous) or digest != os.environ["MODULE_SHA256"]:
+                  raise ValueError()
+              if os.environ["GITHUB_SHA"].encode() not in module or len(list(path.parent.iterdir())) != 1:
+                  raise ValueError()
+              def head():
+                  url = "https://api.github.com/repos/tsilva/turbotoot/git/ref/heads/main"
+                  if call(url, os.environ["GH_TOKEN"])["object"]["sha"] != os.environ["GITHUB_SHA"]:
+                      raise ValueError()
+              head()
+              print("Arena SHA256", digest)
               phase = "GitHub OIDC"
               url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
               parsed = urllib.parse.urlsplit(url)
@@ -92,7 +129,7 @@ jobs:
                   raise ValueError()
               vault = "https://app.infisical.com"
               url += ("&" if parsed.query else "?") + urllib.parse.urlencode({"audience": vault})
-              reader = "672c01c3-c025-40f9-b89b-5abcc03e8261"
+              reader = "80587f9e-5d96-45b6-bd8c-6b7817590b4b"
               project = "1e4dc0c4-388a-4402-98e2-11e09fa0ce6d"
               query = urllib.parse.urlencode(dict(projectId=project, environment="prod", secretPath="/",
                   type="shared", viewSecretValue="true", expandSecretReferences="false", includeImports="false"))
@@ -101,7 +138,7 @@ jobs:
                   global phase
                   if key != "TURBOTOOT_WORKER_TOKEN":
                       raise ValueError()
-                  # Use each shared-reader token once and keep it inside this function.
+                  # Use the project reader token once and keep it inside this function.
                   phase = "GitHub OIDC for " + key
                   jwt = call(url, os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"])["value"]
                   check_identity(jwt, vault)
@@ -126,36 +163,67 @@ jobs:
                       raise ValueError()
                   if bindings[0].get("script_name") not in (None,"turbotoot-arena"):
                       raise ValueError()
-              metadata = dict(main_module="arena.mjs", bindings=[binding], compatibility_date="2026-10-01")
-              try:
-                  verify(call(worker + "/settings", token)["result"])
-              except urllib.error.HTTPError as missing:
-                  if missing.code != 404 or [e["code"] for e in json.load(missing)["errors"]] != [10007]:
-                      raise
-                  metadata["migrations"] = dict(new_tag="v1", new_sqlite_classes=["TurboRace"])
+              def cf(path, data=None, content="application/json"):
+                  result = call(worker + path, token, data, "POST" if data else "GET", content)
+                  if result.get("success") is not True:
+                      raise ValueError()
+                  return result["result"]
+
+              def active(expected):
+                  deployment = cf("/deployments")["deployments"][0]
+                  versions = deployment["versions"]
+                  if len(versions) != 1 or versions[0]["version_id"] != expected or versions[0]["percentage"] != 100:
+                      raise ValueError()
+                  settings = cf("/settings")
+                  verify(settings)
+                  if settings["compatibility_date"] != "2026-10-01" or settings.get("compatibility_flags"):
+                      raise ValueError()
+                  if settings.get("tail_consumers") or settings.get("logpush"):
+                      raise ValueError()
+                  route = cf("/subdomain")
+                  if not route["enabled"] or route["previews_enabled"]:
+                      raise ValueError()
+                  if cf("/schedules")["schedules"]:
+                      raise ValueError()
+                  return deployment["id"], settings["bindings"]
+
+              baseline = active(previous)
+              print("Verified rollback version", previous)
               if token.encode() in module:
                   raise ValueError()
-              phase = "Cloudflare arena upload"
+              metadata = dict(main_module="arena.mjs", bindings=[binding], compatibility_date="2026-10-01",
+                              annotations={"workers/message": os.environ["GITHUB_SHA"]})
+              phase = "Stage new Worker version"
               boundary = secrets.token_hex(24)
               def part(field, mime, payload):
                   return (f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; filename="{field}"\r\n'
                           f'Content-Type: {mime}\r\n\r\n').encode() + payload + b'\r\n'
               body = part("metadata", "application/json", json.dumps(metadata).encode())
               body += part("arena.mjs", "application/javascript+module", module) + f"--{boundary}--\r\n".encode()
-              result = call(worker, token, body, "PUT", "multipart/form-data; boundary=" + boundary)
-              if result.get("success") is not True:
+              staged = cf("/versions", body, "multipart/form-data; boundary=" + boundary)
+              version = staged["id"]
+              if not re.fullmatch(uuid, version) or version == previous:
                   raise ValueError()
-              phase = "Verify uploaded arena"
-              verify(call(worker + "/settings", token)["result"])
-              phase = "Enable the production arena endpoint"
-              route = worker + "/subdomain"
-              options = dict(enabled=True, previews_enabled=False)
-              if call(route, token, json.dumps(options).encode(), "POST").get("success") is not True:
+              print("Staged version", version)
+              phase = "Verify staged version and recheck deployment"
+              details = cf("/versions/" + version)
+              if details["id"] != version or details["annotations"]["workers/message"] != os.environ["GITHUB_SHA"]:
                   raise ValueError()
-              live = call(route, token)["result"]
-              if any(live.get(k) != v for k,v in options.items()):
+              verify(details["resources"])
+              head()
+              if active(previous) != baseline:
                   raise ValueError()
-              print("Published turbotoot-arena")
+              phase = "Promote verified arena"
+              spec = dict(strategy="percentage", versions=[dict(version_id=version, percentage=100)])
+              promoted = cf("/deployments", json.dumps(spec).encode())
+              phase = "Verify active version and traffic"
+              current, bindings = active(version)
+              if current != promoted["id"] or bindings != baseline[1]:
+                  raise ValueError()
+              print(json.dumps(dict(worker="turbotoot-arena", source=os.environ["GITHUB_SHA"],
+                  run=os.environ["GITHUB_RUN_ID"], attempt=os.environ["GITHUB_RUN_ATTEMPT"],
+                  artifact=os.environ["ARTIFACT_ID"], module_sha256=digest, previous=previous,
+                  active=version, deployment=current, traffic=100)))
           except urllib.error.HTTPError as error:
               if phase.startswith("Infisical OIDC"):
                   kind = "JSON" if error.headers.get_content_type() == "application/json" else "non-JSON"
@@ -168,7 +236,7 @@ jobs:
           set -euo pipefail
           for _ in {1..18}; do
             if curl -fsS --max-time 5 https://turbotoot-arena.eng-tiago-silva.workers.dev/health |
-              jq -e --arg sha "$GITHUB_SHA" '.ok==true and .revision==$sha'; then exit 0; fi
+              jq -e --arg sha "$GITHUB_SHA" '.ok==true and .revision==$sha'; then echo 'Verified production arena health'; exit 0; fi
             sleep 5
           done
           exit 1
