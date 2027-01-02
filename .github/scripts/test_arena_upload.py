@@ -28,10 +28,13 @@ class Release(unittest.TestCase):
     def simulate(self, problem=""):
         self.writes = []
         self.reads = 0
-        self.active = OLD
+        enrollment = problem.startswith("enroll")
+        old = "0d8c9bce-424e-4c24-a80c-0632497d0c87" if enrollment else OLD
+        self.enabled = not enrollment or problem == "enroll-live"
+        self.active = old
         self.staged = False
         env = dict(GITHUB_SHA=SHA, GITHUB_RUN_ID="42", GITHUB_RUN_ATTEMPT="1", ARTIFACT_ID="13",
-                   MODULE_SHA256=hashlib.sha256(MODULE).hexdigest(), PREVIOUS=OLD, GH_TOKEN="fixture",
+                   MODULE_SHA256=hashlib.sha256(MODULE).hexdigest(), PREVIOUS=old, GH_TOKEN="fixture",
                    ACTIONS_ID_TOKEN_REQUEST_URL="https://test.actions.githubusercontent.com/token",
                    ACTIONS_ID_TOKEN_REQUEST_TOKEN="fixture")
         if problem == "digest":
@@ -65,6 +68,11 @@ class Release(unittest.TestCase):
                     assert MODULE in data and b"synthetic-key" not in data and b"migrations" not in data
                     self.staged = True
                     result = dict(id=NEW)
+                elif path == "/subdomain":
+                    assert enrollment and self.active == NEW and not self.enabled
+                    assert json.loads(data) == dict(enabled=True, previews_enabled=False)
+                    self.enabled = True
+                    result = {}
                 else:
                     assert path == "/deployments" and self.staged
                     assert json.loads(data)["versions"] == [dict(version_id=NEW, percentage=100)]
@@ -77,7 +85,7 @@ class Release(unittest.TestCase):
             elif path == "/settings":
                 result = dict(compatibility_date="2026-10-01", bindings=[BINDING] if problem!="binding" else [])
             elif path == "/subdomain":
-                result = dict(enabled=True, previews_enabled=problem=="preview")
+                result = dict(enabled=self.enabled and problem!="offline", previews_enabled=problem=="preview")
             elif path == "/schedules":
                 result = dict(schedules=[])
             elif path == "/versions/"+NEW:
@@ -100,14 +108,19 @@ class Release(unittest.TestCase):
             exec(PROGRAM, {})
         self.assertNotIn("synthetic-key",output.getvalue())
         receipt = json.loads(output.getvalue().splitlines()[-1])
-        self.assertEqual((receipt["previous"], receipt["active"], receipt["traffic"]), (OLD,NEW,100))
+        self.assertEqual((receipt["previous"], receipt["active"], receipt["traffic"]), (old,NEW,100))
 
     def test_promote(self):
         self.simulate()
         self.assertEqual(self.writes, ["/versions","/deployments"])
 
+    def test_first_activation(self):
+        self.simulate("enroll")
+        self.assertEqual(self.writes, ["/versions", "/deployments", "/subdomain"])
+        self.assertTrue(self.enabled)
+
     def test_fail_closed(self):
-        for problem in ("digest","actor","binding","split","preview","drift"):
+        for problem in ("digest","actor","binding","split","preview","drift","enroll-live","offline"):
             with self.subTest(problem=problem), self.assertRaises(SystemExit):
                 self.simulate(problem)
             self.assertEqual(self.writes, ["/versions"] if problem=="drift" else [])

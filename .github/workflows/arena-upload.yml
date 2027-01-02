@@ -169,20 +169,27 @@ jobs:
                       raise ValueError()
                   return result["result"]
 
-              def active(expected):
+              # Only the confirmed inert enrollment may start with its route disabled.
+              enrollment = previous == "0d8c9bce-424e-4c24-a80c-0632497d0c87"
+              def active(expected, enabled=not enrollment):
+                  global phase
+                  phase = "Verify sole active deployment"
                   deployment = cf("/deployments")["deployments"][0]
                   versions = deployment["versions"]
                   if len(versions) != 1 or versions[0]["version_id"] != expected or versions[0]["percentage"] != 100:
                       raise ValueError()
+                  phase = "Verify ROOM and runtime settings"
                   settings = cf("/settings")
                   verify(settings)
                   if settings["compatibility_date"] != "2026-10-01" or settings.get("compatibility_flags"):
                       raise ValueError()
                   if settings.get("tail_consumers") or settings.get("logpush"):
                       raise ValueError()
+                  phase = "Verify public and preview routes"
                   route = cf("/subdomain")
-                  if not route["enabled"] or route["previews_enabled"]:
+                  if route["enabled"] is not enabled or route["previews_enabled"] is not False:
                       raise ValueError()
+                  phase = "Verify absence of schedules"
                   if cf("/schedules")["schedules"]:
                       raise ValueError()
                   return deployment["id"], settings["bindings"]
@@ -220,6 +227,14 @@ jobs:
               current, bindings = active(version)
               if current != promoted["id"] or bindings != baseline[1]:
                   raise ValueError()
+              if enrollment:
+                  head()
+                  if active(version) != (current, bindings):
+                      raise ValueError()
+                  phase = "Enable verified arena endpoint"
+                  cf("/subdomain", json.dumps(dict(enabled=True, previews_enabled=False)).encode())
+                  if active(version, True) != (current, bindings):
+                      raise ValueError()
               print(json.dumps(dict(worker="turbotoot-arena", source=os.environ["GITHUB_SHA"],
                   run=os.environ["GITHUB_RUN_ID"], attempt=os.environ["GITHUB_RUN_ATTEMPT"],
                   artifact=os.environ["ARTIFACT_ID"], module_sha256=digest, previous=previous,
