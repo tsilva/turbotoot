@@ -33,17 +33,18 @@ const monitor = buildSync({
 }).outputFiles[0].text
 function visit({origin='https://turbotoot.tsilva.eu', preference, globalPrivacyControl, doNotTrack}={}) {
   const window = {}, tags = []
-  let sentry = 0
+  let sentry = 0, sessions = 0
   new Script(monitor).runInNewContext({
     window, location: {origin}, navigator: {globalPrivacyControl, doNotTrack},
     localStorage: {getItem: () => preference},
-    document: {createElement: tag => ({tag}), head: {append: el => tags.push(el)}},
+    document: {getElementById:id=>tags.find(tag=>tag.id===id), createElement: tag => ({tag}), head: {append: el => tags.push(el)}},
     require: () => ({
       BrowserClient: class {init(){ sentry++ }},
+      browserSessionIntegration: () => {sessions++;return {}},
       getCurrentScope: () => ({setClient(){}}), globalHandlersIntegration: () => ({})
     })
   })
-  return {tags, sentry, consent: window.dataLayer?.[0][2], config: window.dataLayer?.[2][2]}
+  return {tags, sentry, sessions, events:window.dataLayer?.filter(e=>e[0]==="event"), consent: window.dataLayer?.[0][2], config: window.dataLayer?.[2][2]}
 }
 const defaults = visit()
 assert.equal(defaults.sentry, 1)
@@ -51,7 +52,13 @@ assert.equal(defaults.tags.length, 1)
 assert.match(defaults.tags[0].src, /^https:\/\/www\.googletagmanager\.com\/gtag\/js\?id=G-0000000000$/)
 assert.equal(defaults.consent.analytics_storage, 'denied')
 assert.equal(defaults.consent.ad_storage, 'denied')
-assert.equal(defaults.config.send_page_view, true)
+assert.equal(defaults.config.send_page_view, false)
+assert.equal(defaults.sessions, 1)
+assert.equal(defaults.events.length, 1)
+assert.equal(defaults.events[0][1], 'page_view')
+assert.equal(defaults.events[0][2].send_to, 'G-0000000000')
+assert.equal(defaults.events[0][2].page_location, 'https://turbotoot.tsilva.eu/')
+assert.equal(defaults.events[0][2].page_referrer, '')
 assert.equal(visit({preference:'granted'}).consent.analytics_storage, 'granted')
 for (const choice of [{preference:'denied'}, {globalPrivacyControl:true}, {doNotTrack:'1'}]) {
   const result = visit(choice)

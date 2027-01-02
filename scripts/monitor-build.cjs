@@ -10,6 +10,9 @@ module.exports = function monitored(sounds, music, license) {
   assert.match(GITHUB_SHA, /^[a-f0-9]{40}$/)
   assert.match(PUBLIC_SENTRY_DSN, /^https:\/\/[a-f0-9]+@o\d+\.ingest\.de\.sentry\.io\/\d+$/)
   assert.match(PUBLIC_GA_MEASUREMENT_ID, /^G-[A-Z0-9]{8,16}$/)
+  execFileSync(process.execPath, [path.join(__dirname, 'monitor-check.cjs')], {
+    env:{DELIVERY_ACTIONS}, stdio:'inherit', timeout:15000
+  })
   const tools = path.join(DELIVERY_ACTIONS,'sentry-browser-assets')
   const scratch = path.join(RUNNER_TEMP, 'sentry-browser-assets')
   fs.mkdirSync(scratch, {mode:0o700})

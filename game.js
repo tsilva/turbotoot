@@ -1302,7 +1302,14 @@ function netDialog(title,info,label,action){
  $('primary').textContent=label;$('primary').onclick=action
 }
 function networkError(){
+ const fallback=!invite&&!link?.joined
  leaveRoom()
+ if(fallback){
+ $('primary').hidden=false
+ beginRace()
+ notify('OFFLINE • RACING BOTS',2.4)
+ return
+ }
  netDialog('Race unavailable',invite?'This room may have started or filled up. Try public matchmaking.':'Could not reach the race server. You can retry or race offline.',
    invite?'Join public race':'Try again',()=>{invite='';history.replaceState(null,'','/');start()})
  $('retry').hidden=false;$('retry').textContent='Play offline'
@@ -1319,7 +1326,7 @@ function joinRoom(){
  ws.onmessage=e=>{
  if(link!==room)return
  const state=JSON.parse(e.data)
- room.last=performance.now()
+ room.joined=true;room.last=performance.now()
  if(state.t< -2.25){
  const people=state.grid.reduce((n,r)=>n+r[1],0)
  $('heading').textContent=invite?'Friends race':'Online race'
@@ -1367,7 +1374,7 @@ function joinRoom(){
  room.timer=setInterval(()=>{
  if(link!==room)return
  const now=performance.now()
- if(now-room.last>6500){networkError();return}
+ if(now-room.last>(room.joined?6500:3500)){networkError();return}
  if(ws.readyState!==1)return
  const input=Number(autoDrive||keys.has('ArrowUp'))+2*keys.has('ArrowDown')+4*keys.has('ArrowLeft')+8*keys.has('ArrowRight')+
  16*(keys.has('KeyC')||keys.has('ShiftLeft')||keys.has('ShiftRight'))
@@ -1579,7 +1586,8 @@ const lap=()=>clamp(1+Math.floor(player.d/length),1,laps)
 function sim(dt){
  if(mode==='count'){
  $('toast').classList.add('prompt')
- if(count>0.3)$('toast').textContent=(autoDrive||keys.has('ArrowUp'))?'':(touchUI()?'HOLD FART TO GO':'HOLD ↑ TO FART')
+ if(sayTime>0)$('toast').textContent='OFFLINE • RACING BOTS'
+ else if(count>0.3)$('toast').textContent=(autoDrive||keys.has('ArrowUp'))?'':(touchUI()?'HOLD FART TO GO':'HOLD ↑ TO FART')
  else $('toast').textContent=''
  const old=Math.ceil(count/.75);count-=dt
  if(Math.ceil(count/.75)!==old){
