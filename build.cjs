@@ -11,7 +11,9 @@ const fonts = [['lilita-one', 400], ['nunito', 900]].map(([name, weight]) => {
     license: read(pkg + '/LICENSE') }
 })
 const html = read('game.html')
-const script = esbuild.buildSync({
+const monitored = process.argv.includes('--monitored')
+if (monitored && !process.argv.includes('--web-only')) throw Error('Monitoring requires a web-only build')
+const script = monitored ? null : esbuild.buildSync({
   entryPoints: ['game.js'], bundle: true, minify: true, write: false, legalComments: 'none'
 }).outputFiles[0].text
 const license = read('node_modules/three/LICENSE')
@@ -44,7 +46,7 @@ function web(local = false) {
   }
   const sounds = publish('farts.wav', 'audio/wav', fs.readFileSync('farts.wav'))
   const music = publish('race.mp3', 'audio/mpeg', fs.readFileSync('race.mp3'))
-  const app = publish('game.js', 'text/javascript', '/*!\n' + license + '\n*/\n' +
+  const app = publish('game.js', 'text/javascript', monitored ? require('./scripts/monitor-build.cjs')(sounds, music, license) : '/*!\n' + license + '\n*/\n' +
     script.replace('FART_SAMPLES', sounds).replace('RACE_MUSIC', music))
   let css = html.match(/<style>([\s\S]*?)<\/style>/)[1]
   const preload = []

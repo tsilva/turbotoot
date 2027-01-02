@@ -1,0 +1,23 @@
+name: Prepare the locked game build
+description: Install the game and pinned monitoring tools without install scripts.
+inputs:
+  promote:
+    description: Production build
+    required: true
+  next:
+    description: Next.js build
+    required: true
+  asset-mode:
+    description: Public asset selection
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: tsilva/.github/.github/actions/corepack-pnpm@26032872d3415a55e0ca5857730a594d4953158a
+    - shell: bash
+      run: |
+        set -euo pipefail
+        actions="$(dirname "$SHARED_STAGING_TOOLS")"
+        npm --prefix "$actions/sentry-browser-assets" ci --ignore-scripts --min-release-age=1 --no-audit --no-fund
+        bash "$actions/production-delivery/sentry_age.sh"
+        echo "DELIVERY_ACTIONS=$actions" >> "$GITHUB_ENV"

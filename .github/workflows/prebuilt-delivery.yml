@@ -1,0 +1,142 @@
+name: Publish verified assets before staging the release
+on:
+  workflow_call:
+    inputs:
+      previous-release:
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/broker-r2.yml@6be74ebeaa80903680dc39a7ca85df1bcafd6aa7
+    with:
+      promote: true
+      assets: true
+      asset-mode: all
+      next: false
+      previous-release: ${{ inputs.previous-release }}
+
+  upload:
+    needs: build
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/production-sentry-upload.yml@6be74ebeaa80903680dc39a7ca85df1bcafd6aa7
+    with:
+      artifact_id: ${{ needs.build.outputs.sentry-artifact }}
+
+  publish-assets:
+    needs: build
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/public-asset-publish.yml
+    with:
+      artifact-id: ${{ needs.build.outputs.public-assets }}
+      manifest: ${{ needs.build.outputs.manifest }}
+      incremental: ${{ needs.build.outputs.incremental == 'true' }}
+
+  receipts:
+    needs: [build, publish-assets]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    outputs:
+      release: ${{ steps.identity.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - id: identity
+        name: Require this release's full publisher receipt
+        env:
+          MANIFEST: ${{ needs.build.outputs.manifest }}
+          MAPS: ${{ needs.build.outputs.sentry-artifact }}
+          ASSETS: ${{ needs.build.outputs.public-assets }}
+          RECEIPT: ${{ needs.publish-assets.outputs.receipt }}
+        run: python3 .github/scripts/verify_edge.py receipt
+
+  verified-stage:
+    needs: [build, receipts]
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@6be74ebeaa80903680dc39a7ca85df1bcafd6aa7
+    with:
+      operation: stage
+      package: ${{ needs.build.outputs.package }}
+      previous: ${{ needs.build.outputs.previous }}
+      manifest: ${{ needs.build.outputs.manifest }}
+
+  verify:
+    needs: verified-stage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require the broker's verified deployment and package digest
+        env:
+          ID: ${{ needs.verified-stage.outputs.deployment }}
+          DIGEST: ${{ needs.verified-stage.outputs.digest }}
+        run: '[[ "$ID" =~ ^dpl_[a-zA-Z0-9]+$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]]'
+
+  promotion:
+    needs: [build, receipts, verified-stage, verify, upload]
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@6be74ebeaa80903680dc39a7ca85df1bcafd6aa7
+    with:
+      operation: promote
+      deployment: ${{ needs.verified-stage.outputs.deployment }}
+      digest: ${{ needs.verified-stage.outputs.digest }}
+      previous: ${{ needs.build.outputs.previous }}
+      manifest: ${{ needs.build.outputs.manifest }}
+
+  # Keep the promotion evidence job used by cache and Lighthouse audits.
+  promote:
+    needs: [promotion, receipts]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      release: ${{ steps.confirm.outputs.release }}
+    steps:
+      - id: confirm
+        env:
+          RELEASE: ${{ needs.receipts.outputs.release }}
+        run: |
+          test "$RELEASE" = "gha-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
+
+  verify-pages:
+    needs: [build, promote]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Check the original promotion through Cloudflare
+        run: python3 .github/scripts/verify_edge.py live
+        env:
+          MANIFEST: ${{ needs.build.outputs.manifest }}
+          RELEASE: ${{ needs.promote.outputs.release }}

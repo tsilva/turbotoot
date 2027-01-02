@@ -1,0 +1,28 @@
+name: Build Turbo Toot for production
+description: Package the six public objects and seal private debugging files.
+inputs:
+  promote:
+    description: Production build
+    required: true
+  assets:
+    description: Publish to R2
+    required: true
+  next:
+    description: Next.js build
+    required: true
+  asset-mode:
+    description: Public asset selection
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PREPARED_BROWSER_MAPS: 'true'
+        BUILD_MODE: ${{ inputs.promote }}-${{ inputs.assets }}-${{ inputs.next }}-${{ inputs.asset-mode }}
+      run: |
+        set -euo pipefail
+        test "$BUILD_MODE" = true-true-false-all
+        node build.cjs --web-only --monitored
+        node prebuilt.cjs
+        python3 -B "$DELIVERY_ACTIONS/production-delivery/sentry_bundle.py" .vercel/output

@@ -1,0 +1,37 @@
+{
+  "repository": "tsilva/turbotoot",
+  "vercelProjectId": "prj_QdE0y4qZ6yw144jX1LeKcA7z1L6S",
+  "vercelProjectName": "turbotoot",
+  "productionDomains": [
+    "turbotoot.tsilva.eu"
+  ],
+  "githubRepositoryId": 1520966559,
+  "identityId": "672c01c3-c025-40f9-b89b-5abcc03e8261",
+  "infisicalProjectId": "780552b3-9f12-4438-ac7b-787f06c2a58e",
+  "trustedSyncRevision": "6be74ebeaa80903680dc39a7ca85df1bcafd6aa7",
+  "secretNames": [
+    "PUBLIC_GA_MEASUREMENT_ID",
+    "PUBLIC_SENTRY_DSN"
+  ],
+  "configNames": [
+    "PUBLIC_GA_MEASUREMENT_ID",
+    "PUBLIC_SENTRY_DSN"
+  ],
+  "publicBuildNames": [
+    "PUBLIC_GA_MEASUREMENT_ID",
+    "PUBLIC_SENTRY_DSN"
+  ],
+  "destination": "vercel",
+  "vercelTeamId": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+  "rootDirectory": ".",
+  "nodeVersion": "24",
+  "r2": {
+    "framework": "vite",
+    "trigger": "owner",
+    "sharedRevision": "6be74ebeaa80903680dc39a7ca85df1bcafd6aa7",
+    "sentryRevision": "6be74ebeaa80903680dc39a7ca85df1bcafd6aa7",
+    "purgeRevision": null,
+    "assetDomain": "assets-turbotoot.tsilva.eu",
+    "cachedRoutes": {}
+  }
+}

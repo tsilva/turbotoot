@@ -19,7 +19,9 @@ Never deploy the whole `dist` directory. Keep source maps private. A local build
 
 ## Release requirements
 
-This repository still needs enrollment with the shared delivery workflow, the isolated R2 publisher, the deployment broker and the monitoring services. Keep Vercel Git deployment disabled and retain authentication and cache bypass on protected deployments. The checks below are required before public launch.
+Use the owner-only Production delivery workflow on the first attempt of a fresh dispatch against the latest green main commit. The sync job uses the pinned Vercel broker with no forwarded deployment token. The build receives only the public GA4 measurement ID and Sentry DSN. The small browser client captures unhandled errors on the production origin. Analytics stays off until a player opts in through the dialog footer. The shared source map tool encrypts the map and its matching script before artifact upload.
+
+Run the Production Lighthouse workflow after promotion. Its audit dependencies live under `scripts/lighthouse` and install only for selected audits. All three samples must match the promoted release and load hashed CSS and JavaScript from the asset hostname. Until automatic invalidation is registered and verified, the release check requires a cache bypass on HTML. Immutable asset checks still require an edge hit. Keep Vercel Git deployment disabled and retain authentication and cache bypass on protected deployments. The checks below are required before public launch.
 
 1. Verify the pinned caller and build adapters, project access, public configuration, private source map upload, exact-commit CI and release descriptor. Build a prebuilt deployment in Actions. Keep preview credentials separate.
 2. Publish the exact manifest to R2 before staging. Retain the full versioned path and query in the cache key. Serve successful public assets with one year of immutable caching, the manifest MIME types, anonymous cross-origin access and range support. Verify bytes, compression and cache hits at the public hostname.

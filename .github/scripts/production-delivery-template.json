@@ -1,0 +1,15 @@
+{
+  "sourceRepository": "https://github.com/tsilva/private-skills",
+  "sourcePath": "skills/private-skills_production-delivery/assets/production-delivery",
+  "sha256": {
+    "production_delivery.py": "c9598667ac50a3c06c66a274cc2aecb70329daf160afd2fda5ce37ffc69077f7",
+    "test_production_delivery.py": "63a9c67ae3f6d126a097c050eb86096057e862c265ffe57342bf97dfdf46e6ad",
+    "README.md": "3577cd574769d4b7b8b3c797109e2cdffa5497e06546c99938e12f3bcf386363",
+    "r2-production-delivery.yml": "216e45929fdd03ee54463e7e01e93d0a4d38f87e54018a436f2d244c67622089",
+    "prebuilt-delivery.yml": "e74d91b23774fe0ee6eb412cb8d6f91371dc2d8dc3656e75cec1ad7641b12b40",
+    "public-asset-publish.yml": "c64e194a32ced1ebf56732925ab26bce823ac287311ba0b73d0f5e63bcdeb5c5",
+    "lighthouse-ci.yml": "46e2af06a07f445e3645f1be8ba6dfdf7a480f43b9f137bf39c80d20d09d0963",
+    "verify_edge.py": "0a0c1744d038fddcc9f2c7ee5ff008fac000e5151027e492f9bf3630df78f564",
+    "test_production_delivery_edge.py": "fa6ac162938b97351b56dd7704885eac8d40ff5ce16a81a3540e079f6bff0d9f"
+  }
+}
