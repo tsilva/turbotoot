@@ -27,3 +27,9 @@ This repository still needs enrollment with the shared delivery workflow, the is
 4. Stage only after successful public verification. Verify the staged deployment before promotion. Preserve the previous deployment and its assets for rollback.
 5. On the approved public host only, cache anonymous HTTPS GET and HEAD requests for the exact homepage at the edge for 86,400 seconds once purge and release checks are in place. Revalidate HTML in the browser. Bypass cookies, authorization, query variants, private traffic, verification endpoints and errors. Purge the exact page on promotion and rollback, then verify the expected release and a cache hit.
 6. Verify HTTPS, HTTP/2 and HTTP/3, compression, Early Hints, Smart Tiered Cache and Speed Brain. Check consent-aware Cloudflare Web Analytics, GA4 and Sentry on the public hostname. Run Lighthouse CI against the promoted release and submit the sitemap for indexing.
+
+## Provision the R2 publisher
+
+After main CI passes, the owner can dispatch **Build the R2 publisher** on main for setup or a reviewed Worker update. The workflow tests the fixed publisher from the pinned shared revision and verifies its SHA-256. It has read-only repository access, no provider credentials and no deployment step. A fresh dispatch is required for another attempt.
+
+Before installation, verify the artifact belongs to that successful main run, attempt 1, and that the module matches the workflow digest. The destination is `turbotoot-site-asset-publisher.eng-tiago-silva.workers.dev` with the single R2 binding `SITE_ASSETS` to `turbotoot-assets`. Keep the publisher separate from the public asset domain. Only the Production asset publication workflow can write approved immutable objects. Verify unsigned writes are rejected and verify the full public receipt before staging the game.

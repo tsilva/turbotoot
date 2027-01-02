@@ -1,0 +1,42 @@
+name: Build the R2 publisher
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: >-
+      github.repository == 'tsilva/turbotoot' && github.repository_id == '1520966559' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
+      github.actor_id == '26742' && github.triggering_actor == 'tsilva'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch the reviewed publisher and its scope tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tsilva/.github
+          ref: 26032872d3415a55e0ca5857730a594d4953158a
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/publish-r2-assets
+            .github/actions/r2-prebuilt
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test the Worker and require its registered bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test .github/actions/publish-r2-assets/turbotoot.test.mjs
+          node .github/actions/publish-r2-assets/turbotoot-worker.mjs > worker.mjs
+          echo "ee11597d64eb6e4271fd0e0352ec816211746f50824e2c0bdfb7899cc707ba48  worker.mjs" | sha256sum --check
+      - name: Retain the single verified module
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: turbotoot-publisher-${{ github.sha }}
+          path: worker.mjs
+          if-no-files-found: error
+          retention-days: 7
