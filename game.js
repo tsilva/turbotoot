@@ -161,7 +161,15 @@ let seed=769;function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;ret
 const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)}
 const PI2=PI/2,R=78,A=R*PI2,L=204,loopLen=TAU*32,after=L+loopLen,F=after+A,B=224,
  south=F+B+A,helix=252,west=south+helix+A,length=west+254+A+48,laps=3
-const forks=[F,west+15],jumpList=[53,F+B+16,west+B+30]
+const forks=[F,west+15],courses=['Meadow Loop','Sunset Slalom','Twister Bay']
+let course=0
+function courseJumps(c){
+ return c===1?[42,F+B+44,west+B+37]:c===2?[74,F+B+28,west+B+40]:[53,F+B+16,west+B+30]
+}
+const jumpList=courseJumps(0)
+function pickupLane(c,d,i){
+ return (i-1)*4.85*(c===1||c===2&&forkIndex(d)>=0?-1:1)
+}
 const inside=(s,a,b)=>s>=a&&s<b
 function forkIndex(s){return inside(s,F,F+B)?0:inside(s,west+15,west+15+B)?1:-1}
 function zone(s){
@@ -170,14 +178,14 @@ function zone(s){
  if(forkIndex(s)>=0)return 'fork'
  return 'road'
 }
-function path(d,branch=1){
+function path(d,branch=1,layout=course){
  const s=mod(d,length)
  let x=0,y=0,z=-s,yaw=0,roll=0,w=1,pitch=0
  const f=forkIndex(s)
  if(s<L){}
  else if(s<after){
  const t=(s-L)/loopLen,angle=t*TAU
- x=30*smooth(t);z=-L-32*sin(angle);y=32*(1-cos(angle));pitch=angle
+ x=30*smooth(t);z=-L-32*sin(angle);y=[32,43,26][layout]*(1-cos(angle));pitch=angle
  }else if(s<F){
  yaw=(s-after)/R;x=30+R*(1-cos(yaw));z=-L-R*sin(yaw)
  }else if(s<F+B){
@@ -189,6 +197,17 @@ function path(d,branch=1){
  yaw=PI;x=410+10*sin(turn);z=-L+u
  y=19*smooth(u/64)*smooth((helix-u)/64)+9*(1-cos(turn))
  roll=-turn
+ if(layout===1){
+ const a=u/helix
+ x=410+32*sin(TAU*a)*sin(PI*a)**2
+ yaw=PI-Math.atan(32*TAU*(cos(TAU*a)*sin(PI*a)**2+.5*sin(TAU*a)**2)/helix)
+ y=39*sin(PI*a)**2;roll=.76*sin(TAU*a)*sin(PI*a)
+ }else if(layout===2){
+ const a=u/helix
+ x=410-15*sin(TAU*a)*sin(PI*a)
+ y=34*sin(PI*a)**2+15*sin(TAU*a)**2
+ roll=2*turn
+ }
  }else if(s<west){
  const a=(s-south-helix)/R;yaw=PI+a;x=332+R*cos(a);z=48+R*sin(a)
  }else if(s<west+254){
@@ -256,6 +275,7 @@ const lights=texture(64,256,c=>{
  c.fillStyle='#7466a3';c.fillRect(0,0,64,256);c.fillStyle='#fffcff';c.fillRect(0,0,64,165)
 })
 lights.wrapS=lights.wrapT=T.RepeatWrapping
+function layRoad(){
 for(const [start,end,b] of tracks){
  const n=Math.ceil((end-start)/.91)
  let a=frameAt(start+.00001,b)
@@ -297,9 +317,13 @@ for(const [start,end,b] of tracks){
 for(let k=0;k<3;k++){
  const data=new T.InterleavedBuffer(new Float32Array(roads[k]),8),g=new T.BufferGeometry()
  for(const [name,n,start] of [['position',3,0],['color',3,3],['uv',2,6]])g.setAttribute(name,new T.InterleavedBufferAttribute(data,n,start))
- mesh(terrain,g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,map:[roadTex,null,lights][k]}))
+ const old=terrain.children[k]
+ if(old){old.geometry.dispose();old.geometry=g}
+ else mesh(terrain,g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,map:[roadTex,null,lights][k]}))
  roads[k].length=0
 }
+}
+layRoad()
 let stripes=group(world)
 for(let i=0;i<20;i++)for(let j=0;j<3;j++)place(box(stripes,(i+j)%2?'#fffaf0':rubber,0,0,0,.811,.012,.807),j*.8, i*.8-7.6,.03)
 bake(stripes)
@@ -504,14 +528,16 @@ for(let s of forks){
  }
  }
 }
+const loopEdges=group(world)
 for(let i=0;i<=16;i++){
  let d=L+i*loopLen/16
  for(let side of [-1,1]){
- let a=place(group(props),d,10.36*side,-.22)
+ let a=place(group(loopEdges),d,10.36*side,-.22)
  box(a,i%2?'#ffbc0a':'#fe3068',0,0,0,1.8,1.15,1.78)
  ball(a,'#fff78b',0,1.26,0,.63,.63,.63,8)
  }
 }
+bake(loopEdges)
 for(let d of [L-23,after+13])ringGate(d,'#ffa215',13)
 for(let d of [after+30,after+58,after+86,south+helix+22,south+helix+55,south+helix+88]){
  const g=place(group(props),d,-10,2.15)
@@ -619,7 +645,7 @@ function select(n){
  star=kartCache[selection]??=makeKart(hero,selection)
  hero.add(star.root);star.root.rotation.y=-.67;$('kart').textContent=names[selection]
 }
-const jumps=jumpList, ramps=group(world)
+const jumps=jumpList, ramps=group(world),rampSets=[]
 const bonus=jumps.map((d,i)=>{
  const gate=group(world),hoop=group(gate)
  ring(hoop,'#b7410f',0,0,0,3.05,.54)
@@ -650,6 +676,10 @@ function flyThrough(p,old){
 
 const rampLen=12,rampH=2.54
 // Shape the ramps to match the bends and paint inset chevrons over each lane.
+function layRamps(){
+ for(const g of rampSets)if(g)g.visible=false
+ if(rampSets[course]){rampSets[course].visible=true;return}
+ const set=rampSets[course]=group(ramps)
 for(const end of jumps){
  const v=[],cc=[]
  function vertex(x,t,h,c){
@@ -669,16 +699,18 @@ for(const end of jumps){
  }
  }
  let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setAttribute('color',new T.Float32BufferAttribute(cc,3));g.computeVertexNormals()
- mesh(ramps,g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
- let back=place(group(ramps),end,0)
+ mesh(set,g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
+ let back=place(group(set),end,0)
  box(back,'#c64418',0,1.26,0,18,2.52,.1)
  for(let s of [-1,1]){
- const flank=place(group(ramps),end-6,s*8.72)
+ const flank=place(group(set),end-6,s*8.72)
  box(flank,'#e65212',0,.28,0,.42,1.9,11.86).rotation.x=.206
  cyl(back,ink,s*8.62,2.2,0,.12,4.4)
  ball(back,gold,s*8.62,4.35,0,.27)
  }
 }
+}
+layRamps()
 function canopy(root,color){
  const rig=group(root),fabric=group(rig,0,5.66,0)
  for(let i=0;i<16;i++){
@@ -854,9 +886,9 @@ function prizeRow(d,lanes,b=1){
  const row={last:-1}
  lanes.forEach((kind,i)=>{
  if(!kind)return
- const x=(i-1)*4.85,y=(kind==='bean'||powers[kind])?0:.069
+ const x=pickupLane(course,d,i),y=(kind==='bean'||powers[kind])?0:.069
  const m=place((powers[kind]||{bean,pad,slick}[kind]).clone(),d,x,y,b)
- world.add(m);items.push({d,x,kind,m,b,row,last:-1})
+ world.add(m);items.push({d,x,kind,m,b,row,i,y,last:-1})
  })
 }
 
@@ -1227,7 +1259,7 @@ function panel(kind){
  const commands=touchUI()?
  '<p>Hold FART to accelerate or enable Auto fart before racing. Steer with the arrows and tap BOOST for a super fart.</p><p>Tap an item to use it. Hold DRIFT while steering or tap TRICK in the air.</p>':
  '<div class="row"><span>Fart &amp; go</span><kbd>↑ &nbsp; or &nbsp; W</kbd></div><div class="row"><span>Steer</span><kbd>← → &nbsp; or &nbsp; A D</kbd></div><div class="row"><span>Brake</span><kbd>↓ &nbsp; or &nbsp; S</kbd></div><div class="row"><span>Super fart</span><kbd>Space</kbd></div><div class="row"><span>Fire or use item</span><kbd>F &nbsp; or &nbsp; X</kbd></div><div class="row"><span>Drift / air trick</span><kbd>Shift or C</kbd></div><div class="row"><span>Pause</span><kbd>Esc</kbd></div>'
- $('info').innerHTML=commands+'<div class="guide">'+guide+'</div><p>Hold drift as you steer. Release on sparks for a boost, or slide onto a cyan loop rail. Spin in the air for a landing boost. Follow closely to catch a slipstream.</p><p>Online matches fill empty seats with bots. Tap the mode button for offline races. Choose Race with friends in the lobby to share an invite. Knockout cuts the last two racers each lap. Classic keeps all six in play.</p><p>Take one cube per row. Carry two. Shots seek a fresh rival ahead or fire behind you. Steer away from incoming shots.</p><p>Beans refill boost. Shields block hits for 3 seconds. Bolts slow racers ahead or guard the leader. Aim for gold rings in the air. Find the crown just after the loop.</p>'
+ $('info').innerHTML=commands+'<div class="guide">'+guide+'</div><p>Hold drift as you steer. Release on sparks for a boost, or slide onto a cyan loop rail. Spin in the air for a landing boost. Follow closely to catch a slipstream.</p><p>Join a live race at speed with a 3-second shield. Bots fill open seats. Stay for the next track or choose Friends on the main menu to share a private race. Tap Online for offline modes. Knockout cuts the last two racers each lap. Classic keeps all six in play.</p><p>Take one cube per row. Carry two. Shots seek a fresh rival ahead or fire behind you. Steer away from incoming shots.</p><p>Beans refill boost. Shields block hits for 3 seconds. Bolts slow racers ahead or guard the leader. Aim for gold rings in the air. Find the crown just after the loop.</p>'
  $('primary').textContent='Got it';$('primary').onclick=menu
  }else if(kind==='pause'){
  prevMode=mode;mode='pause';syncMusic();cutSound();keys.clear();holdLock=0;thrustTime=0
@@ -1251,6 +1283,7 @@ function panel(kind){
 function resume(){audioOn();mode=prevMode;syncMusic();$('dialog').hidden=true}
 function pause(){
  if(link){
+ if(mode==='finished'){menu();return}
  if(!link.state){menu();return}
  keys.clear()
  $('dialog').hidden=!$('dialog').hidden
@@ -1273,7 +1306,7 @@ function viewMode(racing){
  $('fx').getContext('2d').clearRect(0,0,W,H)
 }
 function menu(){
- leaveRoom()
+ leaveRoom();chooseCourse(0)
  if(networkRace)select(preferred)
  networkRace=false;drivers.splice(0,6,...baseNames);showType()
  $('primary').hidden=false;$('retry').onclick=start;$('retry').textContent='Restart race'
@@ -1289,6 +1322,7 @@ function showType(){
  $('raceType').textContent=online?(invite?'Friends':'Online'):knockout?'Knockout':'Classic'
  $('raceType').setAttribute('aria-pressed',String(knockout))
  $('raceType').dataset.online=online?'yes':'no'
+ $('friends').hidden=!online||!!invite
 }
 function leaveRoom(){
  const old=link
@@ -1305,7 +1339,7 @@ function networkError(){
  const fallback=!invite&&!link?.joined
  leaveRoom()
  if(fallback){
- $('primary').hidden=false
+ chooseCourse(0);$('primary').hidden=false
  beginRace()
  notify('OFFLINE • RACING BOTS',2.4)
  return
@@ -1315,13 +1349,42 @@ function networkError(){
  $('retry').hidden=false;$('retry').textContent='Play offline'
  $('retry').onclick=()=>{online=knockout=false;showType();start()}
 }
+$('friends').onclick=()=>{
+ invite=Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('')
+ history.replaceState(null,'','#room/'+invite);start()
+}
+function liveResults(room,state){
+ const mine=state.grid[state.id][13],next=courses[(course+1)%courses.length]
+ if(mode!=='finished'){
+ mode='finished';syncMusic(true);sound(295,1199,.52,.24,'triangle')
+ $('dialog').hidden=false;$('primary').hidden=$('retry').hidden=true;$('back').hidden=false
+ $('touch').hidden=$('weapon').hidden=$('pause').hidden=true
+ keys.clear();room.pulses=0
+ if(mine&&!state.late&&!state.waiting){
+ const key='tootOnlineBest'+(course||'')
+ try{if(mine<(Number(localStorage.getItem(key))||Infinity))localStorage.setItem(key,mine)}catch{}
+ }
+ }
+ const left=state.next||state.remaining
+ if(room.results===left+':'+state.over)return
+ room.results=left+':'+state.over
+ netFrame(0,true)
+ finalOrder=racers.slice().sort(raceOrder)
+ finalRank=finalOrder.indexOf(racers[0])+1
+ $('heading').textContent=state.waiting?'Joining next':!mine?'Time up':finalRank===1?'You won!':finalRank+icons[finalRank-1]+' place'
+ $('info').innerHTML='<div class="nextRace">'+(state.over?'Next up':'Finishing')+' • '+(state.over?next:courses[course])+' <b>'+left+'s</b></div>'+
+ '<div class="results">'+finalOrder.map((r,j)=>{
+ const you=r.id===state.id&&!state.waiting
+ return '<div class="result'+(you?' you':'')+'"><b>'+(j+1)+'</b><i style="background:'+colors[r.id]+'"></i><span>'+(you?'You':baseNames[r.id])+'</span><span>'+(r.done?format(r.done):Math.ceil(max(0,trophyDist-r.d))+' m left')+'</span></div>'
+ }).join('')+'</div>'+(state.over?'Starting automatically':next+' starts after the results')
+}
 function joinRoom(){
  leaveRoom();audioOn();showType()
- netDialog(invite?'Friends race':'Finding racers','Connecting…','',()=>{})
+ netDialog(invite?'Friends race':'Joining race','Connecting…','',()=>{})
  $('primary').hidden=true
  const room=link={last:performance.now(),sent:0,bits:-1,pulses:0,serial:0}
  try{
- const ws=room.ws=new WebSocket(localArena?'ws://127.0.0.1:'+localPort+'/ws':'wss://turbotoot-arena.eng-tiago-silva.workers.dev/ws','toot1-'+selection+(invite?'-'+invite:''))
+ const ws=room.ws=new WebSocket(localArena?'ws://127.0.0.1:'+localPort+'/ws':'wss://turbotoot-arena.eng-tiago-silva.workers.dev/ws','toot2-'+selection+(invite?'-'+invite:''))
  ws.onclose=ws.onerror=()=>{if(link===room)networkError()}
  ws.onmessage=e=>{
  if(link!==room)return
@@ -1330,29 +1393,34 @@ function joinRoom(){
  if(state.t< -2.25){
  const people=state.grid.reduce((n,r)=>n+r[1],0)
  $('heading').textContent=invite?'Friends race':'Online race'
- $('info').innerHTML='<div class="gridSeats">'+state.grid.map(([id,human])=>'<i style="background:'+colors[id]+'">'+(id===state.id?'YOU':human?'LIVE':'BOT')+'</i>').join('')+'</div><p>'+people+' online • '+(6-people)+' bots • Grid locks in '+Math.ceil(-state.t-2.25)+'s</p>'
+ $('info').innerHTML='<div class="gridSeats">'+state.grid.map(([id,human])=>'<i style="background:'+colors[id]+'">'+(id===state.id?'YOU':human?'LIVE':'BOT')+'</i>').join('')+'</div><p>'+people+' online • '+(6-people)+' bots • Starting in '+Math.ceil(-state.t)+'s</p>'
  $('primary').hidden=false
- $('primary').textContent=room.copied?'Link copied!':invite?'Copy invite link':'Race with friends'
+ $('primary').textContent=room.copied?'Link copied!':'Copy invite link'
  $('primary').onclick=async()=>{
- if(!invite){
- invite=Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('')
- history.replaceState(null,'','#room/'+invite);joinRoom()
- }
  const current=link
  try{await navigator.clipboard.writeText(location.href);if(link===current){current.copied=true;$('primary').textContent='Link copied!'}}
  catch{$('primary').textContent='Share this page URL'}
  }
  return
  }
- if(!room.state){
- $('primary').hidden=false
- preferred=selection;select(state.id);beginRace();networkRace=true
+ const fresh=room.state?.round!==state.round
+ if(fresh){
+ if(!room.state){preferred=selection;select(state.id)}
+ const gasDown=keys.has('ArrowUp')
+ chooseCourse(state.course);beginRace();networkRace=true
+ if(gasDown)keys.add('ArrowUp')
+ room.serial=0;room.results='';room.bits=-1;room.pulses=0
+ $('standings').dataset.order=''
+ $('toast').classList.remove('prompt')
+ if(state.t>=0)notify(state.late?'JOINED • SHIELD 3s':autoDrive?courses[course]:touchUI()?'HOLD FART TO GO':'HOLD ↑ TO FART',1.7)
  }
  room.state=state
  for(const [id,human] of state.grid){
  const name=baseNames[id]+(human?' • LIVE':' • BOT')
  if(drivers[id]!==name){drivers[id]=name;$('standings').dataset.order=''}
  }
+ if(fresh)netFrame(0,true)
+ if(state.over||state.waiting||state.grid[state.id][13]){liveResults(room,state);return}
  const time=max(0,state.t),old=mode
  mode=state.t<0?'count':'racing'
  if(old!==mode)sound(760,760,.48,.21,'square')
@@ -1362,14 +1430,8 @@ function joinRoom(){
  if(state.t<0)$('toast').textContent=autoDrive?'AUTO FART ON':touchUI()?'HOLD FART TO GO':'HOLD ↑ TO FART'
  const [serial,message,index,cycle]=state.own.slice(18)
  ;[held,spare,ammo,gas,boost,shield,invincible,stun,steer,slide,driftDir,charge,hop,trick,trickTime,draft,lean,rail]=state.own
- if(serial!==room.serial){room.serial=serial;notify(message);chirp()}
+ if(serial!==room.serial){room.serial=serial;if(!fresh){notify(message);chirp()}}
  if(index>=0)items[index].last=cycle
- if(state.over||state.grid[state.id][13]){
- $('dialog').hidden=true;netFrame(0,true)
- elapsed=state.grid[state.id][13]||time;cutOut=!state.grid[state.id][13]
- leaveRoom();finish()
- if(cutOut)$('signal').textContent='TIME UP!'
- }
  }
  room.timer=setInterval(()=>{
  if(link!==room)return
@@ -1420,7 +1482,7 @@ function start(){
  if(networkRace){select(preferred);networkRace=false}
  drivers.splice(0,6,...baseNames);$('standings').dataset.order=''
  if(online)return joinRoom()
- beginRace()
+ chooseCourse(0);beginRace()
 }
 function beginRace(){
  audioOn();resetMoves();viewMode(true);mode='count';syncMusic(true);$('signal').classList.remove('finish');count=2.25;elapsed=0;boost=stun=safe=steer=slide=sayTime=wind=puffTimer=holdLock=thrustTime=0;gas=1;shield=flash=finishClock=finalRank=0;finalOrder=[]
@@ -1455,7 +1517,8 @@ function press(code){
  if(code==='Escape'||code==='KeyP'){if(mode==='help')menu();else pause();return}
  if(mode==='victory')return
  if(mode==='menu'){if(code==='ArrowLeft')$('prev').click();if(code==='ArrowRight')$('next').click();if(['Enter','Space'].includes(code))start();return}
- if(!$('dialog').hidden){if(code==='Enter'||code==='Space')$('primary').click();return}
+ if(link&&code==='ArrowUp'&&(!link.state||mode==='finished')){keys.add(code);return}
+ if(!$('dialog').hidden){if(!$('primary').hidden&&(code==='Enter'||code==='Space'))$('primary').click();return}
  if(!keys.has(code)&&code==='ArrowUp'){holdLock=.17;if(mode==='racing')lastPulse=0}
  if(link){
  if(['KeyC','ShiftLeft','ShiftRight'].includes(code))link.pulses|=128
@@ -1500,7 +1563,7 @@ function sameRoute(a,b){
 function cue(s){
  for(let f of forks)if(s>=f-131&&s<f)return '←  PICK A SIDE  →'
  if(inside(s,L-56,after))return 'LOOP DE LOOP'
- if(inside(s,south+24,south+helix-24))return 'CORKSCREW'
+ if(inside(s,south+24,south+helix-24))return ['CORKSCREW','SKY SLALOM','DOUBLE ROLL'][course]
  return ''
 }
 
@@ -1604,7 +1667,7 @@ function sim(dt){
  steer+=(turn-steer)*(1-Math.exp(-dt*12))
  const sector=mod(p.d,length),toss=zone(sector)
  moves(dt,p,turn,brake,sector)
- const bend=toss==='road'?(path(p.d+4).yaw-path(p.d-4).yaw)/8:0
+ const bend=toss==='road'||course===1&&toss==='roll'?(path(p.d+4,1,course).yaw-path(p.d-4,1,course).yaw)/8:0
  const bendForce=abs(bend)<.05?-bend:0
  const off=abs(p.x)>7.1&&!p.air&&!rail,limit=boost>0?117:rail?108:invincible>0?96:off?59:83
  if(acc){
@@ -1686,16 +1749,36 @@ function sim(dt){
  particles(dt)
  if(p.d>=trophyDist){elapsed-=(p.d-trophyDist)/max(.01,p.d-oldD)*dt;racers[0].done=elapsed;finish()}
 }
-const map=$('map').getContext('2d'),roadMap=new Path2D()
+const map=$('map').getContext('2d')
+let roadMap
+function chooseCourse(c){
+ if(course===c)return
+ course=c
+ jumps.splice(0,3,...courseJumps(c))
+ layRoad();layRamps();drawMap()
+ loopEdges.scale.y=[32,43,26][c]/32
+ spinners.forEach((g,i)=>place(g,south+36+i*30,0,3.8))
+ bonus.forEach((g,i)=>g.d=jumps[i]+65)
+ for(const it of items){
+ it.x=pickupLane(c,it.d,it.i)
+ place(it.m,it.d,it.x,it.y,it.b)
+ }
+ world.fog.color.set([0xfff9d9,0xffbe88,0xb7baff][c])
+ dome.material.color.set([0xffffff,0xff9278,0xbd96ff][c])
+ terrain.children[0].material.color.set([0xffffff,0xffc190,0x88d7ff][c])
+}
 function mapCoord(d,b=1){
  const p=at(d,0,0,b)
  return [65+p.x*.64,209+p.z*.64]
 }
+function drawMap(){
+roadMap=new Path2D()
 for(let [s,e,b] of tracks){
  roadMap.moveTo(...mapCoord(s+.005,b))
  for(let i=1;i<=128;i++)roadMap.lineTo(...mapCoord(s+(e-s)*i/128-.005,b))
 }
-
+}
+drawMap()
 function hud(){
  const pos=finalRank||rank(),speed=Math.round(player.speed*3.6)
  if($('rank').dataset.pos!=pos){$('rank').innerHTML=pos+'<small>'+icons[pos-1].toUpperCase()+'</small>';$('rank').dataset.pos=pos}
@@ -1706,6 +1789,7 @@ function hud(){
  $('standings').innerHTML=order.filter(r=>!r.out).map((r,j)=>'<div class="'+(r.id===selection?'mine':'')+'">'+(j+1)+'<i style="background:'+colors[r.id]+'"></i>'+(r.id===selection?'You':drivers[r.id])+'</div>').join('')
  }
  $('lap').textContent='LAP '+lap()+' / 3';$('timer').textContent=format(elapsed)
+ if(link?.state)$('timer').textContent=courses[course]+' • '+(link.state.remaining<=18?link.state.remaining+'s left':format(elapsed))
  if($('speed').dataset.n!=speed){$('speed').innerHTML=speed+' <small>KM/H</small>';$('speed').dataset.n=speed}
  $('bar').style.transform='scaleX('+gas+')'
  $('boostLabel').textContent=gas>=.999?(touchUI()?'BOOST READY':'SPACE  •  BOOST'):'SUPER FART'
@@ -1814,7 +1898,7 @@ function frame(ms){
  eye.fov=mobile?73:54;eye.updateProjectionMatrix();intro(ms*.001)
  }else{
  let left=dt
- if(link?.state)netFrame(dt)
+ if(link?.state){if(mode!=='finished')netFrame(dt)}
  else while(left>0&&(mode==='racing'||mode==='count')){let sub=min(left,1/90);sim(sub);left-=sub}
  race(elapsed,mode==='pause'?0:dt)
  }

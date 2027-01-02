@@ -5,14 +5,15 @@ const sound=()=>{},scatter=()=>{},at=()=>{},vec=()=>{},toot=()=>{},chirp=()=>{},
 const gear={plunger:{name:'Plunger',count:1},fizz:{name:'Fizz blast',count:3},crown:{name:'Invincible',count:1}}
 const pickupColors={},powers={...gear,shield:true,zap:true}
 // COURSE RULES
-const jumps=jumpList,finish=length*laps
+const finish=length*laps
 const round=n=>Math.round(n*100)/100
-function seat(player,grid,shots){
+function seat(player,grid,shots,course){
+  const jumps=courseJumps(course)
   const racers=[player,...grid.filter(r=>r!==player)],keys=new Set(),items=[]
   const bonus=jumps.map((d,i)=>({d:d+65,x:[-2.95,2.95,0][i],last:-1}))
   function prizeRow(d,lanes,b=1){
     const row={last:-1}
-    lanes.forEach((kind,i)=>{if(kind)items.push({row,d,x:(i-1)*4.85,b,kind,m:{},last:-1})})
+    lanes.forEach((kind,i)=>{if(kind)items.push({row,d,x:pickupLane(course,d,i),b,kind,m:{},last:-1})})
   }
   let mode='racing',elapsed=0,shield=0,invincible=0,flash=0,holdLock=0,boost=0,safe=0,stun=0,lastPulse=0,
       sayTime=0,thrustTime=0,steer=0,gas=1,slide=0,held='',ammo=0,cooldown=0,serial=0,message='',lastItem=-1
@@ -70,7 +71,11 @@ function seat(player,grid,shots){
       round(steer),round(slide),driftDir,round(charge),round(hop),trick,round(trickTime),round(draft),round(lean),rail,
       serial,message,lastItem,lastItem<0?-1:items[lastItem].last]
   }
-  return {step,hit,status,notify}
+  function takeOver(){
+    shield=max(shield,3);stun=player.zap=0;player.armored=true
+    notify('JOINED • SHIELD 3s')
+  }
+  return {step,hit,status,notify,takeOver}
 }
 
 function bot(r,t){
@@ -81,12 +86,13 @@ function bot(r,t){
   const periodic=Math.floor(t*4+r.id*7)
   return 1|(dx>1?8:dx<-1?4:0)|(periodic%61===0?32:0)|(periodic%17===0?64:0)
 }
-function createRace(code,now){
+function createRace(code,now,rolling,roundId=0){
+  const course=roundId%courses.length
   const grid=Array.from({length:6},(_,id)=>({id,d:-19+Math.floor(id/2)*7+id%2*.85,x:id%2?-2.8:2.8,
     branch:1,speed:0,zap:0,drift:0,done:0}))
   const shots=[]
-  for(const r of grid){resetAir(r);r.driver=seat(r,grid,shots)}
-  const race={code,grid,shots,start:now+(code?45000:8000),time:0,end:150}
+  for(const r of grid){resetAir(r);r.driver=seat(r,grid,shots,course)}
+  const race={code,grid,shots,roundId,course,rolling,start:now+(roundId?0:code?45000:rolling?0:8000),time:0,end:150,reset:0}
   return race
 }
 function advance(race,dt){
@@ -100,7 +106,7 @@ function advance(race,dt){
     if(r.d>=finish){
       r.finishedHuman=!!r.peer
       r.done=race.time-dt*(r.d-finish)/(r.d-prev)
-      race.end=min(race.end,race.time+35)
+      race.end=min(race.end,race.time+(race.rolling?18:35))
     }
   }
   for(const a of grid)for(const b of grid){
@@ -123,14 +129,16 @@ function advance(race,dt){
 }
 function snapshot(race,now){
   const {grid,shots,start,time,end}=race
-  return {t:time||min(0,(now-start)/1000),over:time>=end,
+  return {t:time||min(0,(now-start)/1000),over:!!race.reset||time>=end,
+    round:race.roundId,course:race.course,next:race.reset?Math.ceil((race.reset-now)/1000):0,
+    remaining:Math.ceil(max(0,end-time)),
     grid:grid.map(r=>[r.id,Number(!!r.peer||!!r.finishedHuman),round(r.d),round(r.x),round(r.speed),r.branch,round(r.y),round(r.open),
       round(r.tilt),round(r.land),Number(r.air),round(r.drift),round(r.zap),r.done]),
     shots:shots.map(s=>[s.kind,s.dest.id,round(s.d),round(s.x),round(s.y),s.b,s.dir,round(s.t/s.flight)])}
 }
 
 const origin='https://turbotoot.tsilva.eu'
-const protocol=/^toot1-([0-5])(?:-([a-f0-9]{24}))?$/
+const protocol=/^toot([12])-([0-5])(?:-([a-f0-9]{24}))?$/
 const reject=(status=403)=>new Response(null,{status,headers:{'Cache-Control':'no-store'}})
 export default {
   fetch(req,env){
@@ -151,28 +159,48 @@ export class TurboRace {
   }
   fetch(req){
     const proto=req.headers.get('Sec-WebSocket-Protocol')
-    const [,kart,code='']=proto.match(protocol)
+    const [,version,kart,code='']=proto.match(protocol)
     const now=Date.now()
     const pair=new WebSocketPair()
-    if(!this.join(pair[1],Number(kart),code,now))return reject(409)
+    if(!this.join(pair[1],Number(kart),code,now,version==='2'))return reject(409)
     if(!this.timer)this.timer=setInterval(()=>this.tick(Date.now()),50)
     return new Response(null,{status:101,webSocket:pair[0],headers:{'Sec-WebSocket-Protocol':proto}})
   }
-  join(ws,id,code,now){
+  restart(race){
+    const fresh=createRace(race.code,race.reset,true,race.roundId+1)
+    for(const old of race.grid){
+      const p=old.peer
+      if(!p)continue
+      p.kart=fresh.grid[old.id];p.kart.peer=p
+      p.input&=31;p.late=false;p.waiting=false
+    }
+    Object.assign(race,fresh)
+  }
+  join(ws,id,code,now,rolling=true){
     if(this.peers.size>=48)return false
-    let race
+    // Reserve synchronously. A running public room beats another empty grid.
+    let race,busiest=-1
     for(const r of this.races){
-      if(r.code!==code)continue
-      if(now<r.start-2250&&r.grid.some(k=>!k.peer)){race=r;break}
-      if(code)return false
+      if(r.code!==code||r.rolling!==rolling)continue
+      if(r.reset&&now>=r.reset)this.restart(r)
+      const count=r.grid.filter(k=>k.peer).length
+      if(count===6||(!rolling&&now>=r.start-2250)){
+        if(code)return false
+        continue
+      }
+      if(count>busiest){race=r;busiest=count}
     }
     if(!race){
       if(this.races.size>=12)return false
-      race=createRace(code,now);this.races.add(race)
+      race=createRace(code,now,rolling);this.races.add(race)
     }
-    const kart=race.grid[id].peer?race.grid.find(r=>!r.peer):race.grid[id]
-    const peer={ws,race,kart,input:0,last:now,window:now,events:0}
-    if(code&&race.grid.some(r=>r.peer))race.start=min(race.start,now+12000)
+    const free=race.grid.filter(r=>!r.peer)
+    const kart=free.find(r=>r.id===id&&!r.done)||free.find(r=>!r.done)||free[0]
+    const late=rolling&&now>race.start
+    const waiting=rolling&&!!(race.reset||kart.done)
+    const peer={ws,race,kart,input:0,last:now,window:now,events:0,late,waiting}
+    if(late&&!waiting)kart.driver.takeOver()
+    if(code&&now<race.start&&race.grid.some(r=>r.peer))race.start=min(race.start,now+12000)
     ws.accept()
     this.peers.add(peer);kart.peer=peer
     ws.addEventListener('message',e=>{
@@ -197,18 +225,23 @@ export class TurboRace {
   tick(now){
     for(const p of this.peers)if(now-p.last>10000)this.leave(p,1001)
     for(const race of this.races){
+      if(race.reset&&now>=race.reset)this.restart(race)
+      if(race.reset&&now-race.sent<200)continue
       if(now<race.start-2250&&now-(race.sent||0)<500)continue
       race.sent=now
       // Catch up after scheduling jitter, with a bound on work per tick.
       const target=(now-race.start)/1000
-      for(let n=0;n<12&&race.time+1/60<=target;n++)advance(race,1/60)
+      for(let n=0;!race.reset&&n<12&&race.time+1/60<=target;n++){
+        advance(race,1/60)
+        if(race.rolling&&(race.time>=race.end||race.grid.every(r=>r.done)))race.reset=now+5000
+      }
       const state=snapshot(race,now)
       for(const r of race.grid){
         const p=r.peer
         if(!p)continue
-        try{p.ws.send(JSON.stringify({...state,id:r.id,own:r.driver.status()}))}
+        try{p.ws.send(JSON.stringify({...state,id:r.id,late:p.late,waiting:p.waiting,own:r.driver.status()}))}
         catch{this.leave(p);continue}
-        if(state.over||r.done)this.leave(p)
+        if(!race.rolling&&(state.over||r.done))this.leave(p)
       }
     }
   }

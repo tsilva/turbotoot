@@ -10,12 +10,13 @@ function part(begin,end){
 const rules=[
   part('const smooth=t=>','// Build a continuous local frame'),
   part('function highRoad(','\n'),
-  part('function resetAir(','const pickupColors'),
+  part('function resetAir(','function jump('),
   part('function sameRoute(','function cue('),
   part('const rampLen=','\n'),
   part('const crownSeconds=','\n')
 ].join('\n')
 const seat=[
+  part('function jump(','const pickupColors'),
   part('function laneChoice(','function sameRoute('),
   part('prizeRow(22,','const crownSeconds='),
   part('function flyThrough(','const rampLen='),
