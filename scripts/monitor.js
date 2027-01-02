@@ -45,19 +45,6 @@ if (location.origin === 'https://turbotoot.tsilva.eu') {
     getCurrentScope().setClient(client)
     client.init()
     report('Sentry ready')
-    // Temporary owner verification. Never transmit the URL or fragment.
-    const marker = location.hash?.match(/^#verify-([0-9a-f-]{36})$/)?.[1]
-    if (marker) {
-      history.replaceState(null, '', location.pathname)
-      crypto.subtle.digest('SHA-256', new TextEncoder().encode(marker)).then(bytes => {
-        const digest = Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, '0')).join('')
-        if (digest !== '3448d0e33332b55210e26ded08e3bdf70ce7530a9aa654a52fac982b133d6455') return
-        const key = 'verified:' + GAME_REVISION
-        if (sessionStorage.getItem(key)) return
-        sessionStorage.setItem(key, '1')
-        client.captureMessage('Turbo Toot production verification', 'info', {}, getCurrentScope())
-      }).catch(() => {})
-    }
   } catch {
     report('Sentry initialization failed')
   }

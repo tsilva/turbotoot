@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       previous:
-        description: Verified rollback version UUID or absent for approved first enrollment
+        description: Verified rollback version UUID
         type: string
         required: true
       module_sha256:
@@ -18,25 +18,13 @@ concurrency:
 jobs:
   upload:
     if: >-
-      inputs.previous != 'absent' && github.ref == 'refs/heads/main' && github.repository_id == '1520966559' &&
+      github.ref == 'refs/heads/main' && github.repository_id == '1520966559' &&
       github.run_attempt == '1' && github.actor_id == '26742' && github.triggering_actor == 'tsilva'
     permissions:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/turbotoot/.github/workflows/arena-upload.yml@bef2982888fa40def7ae1ae6550bdd5ab78774e3
-    with:
-      previous: ${{ inputs.previous }}
-      module_sha256: ${{ inputs.module_sha256 }}
-  bootstrap:
-    if: >-
-      inputs.previous == 'absent' && github.ref == 'refs/heads/main' && github.repository_id == '1520966559' &&
-      github.run_attempt == '1' && github.actor_id == '26742' && github.triggering_actor == 'tsilva'
-    permissions:
-      contents: read
-      actions: read
-      id-token: write
-    uses: tsilva/turbotoot/.github/workflows/arena-bootstrap.yml@d4f523cff5e88d6d27182ce798e6700d7427f241
+    uses: tsilva/turbotoot/.github/workflows/arena-upload.yml@315c1f2346da5d0a39728c20c9098a887800ba78
     with:
       previous: ${{ inputs.previous }}
       module_sha256: ${{ inputs.module_sha256 }}
