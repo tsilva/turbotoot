@@ -10,7 +10,9 @@ const fonts = [['lilita-one', 400], ['nunito', 900]].map(([name, weight]) => {
   return { name, bytes: fs.readFileSync(pkg + '/files/' + name + '-latin-' + weight + '-normal.woff2'),
     license: read(pkg + '/LICENSE') }
 })
-const html = read('game.html')
+// Inline the tiny driver icon in both builds, including offline play.
+const icon = read('favicon.svg').trim().replace(/>\s+</g, '><')
+const html = read('game.html').replace('FAVICON_SVG', encodeURIComponent(icon))
 const monitored = process.argv.includes('--monitored')
 if (monitored && !process.argv.includes('--web-only')) throw Error('Monitoring requires a web-only build')
 const script = monitored ? null : esbuild.buildSync({

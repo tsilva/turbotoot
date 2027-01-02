@@ -1,5 +1,7 @@
 import { BrowserClient, defaultStackParser, getCurrentScope, globalHandlersIntegration, makeFetchTransport } from '@sentry/browser'
 
+import { startAnalytics } from './analytics.js'
+
 if (location.origin === 'https://turbotoot.tsilva.eu') {
   try {
     const client = new BrowserClient({
@@ -25,5 +27,8 @@ if (location.origin === 'https://turbotoot.tsilva.eu') {
     client.init()
   } catch {
     // A blocked monitoring service must not prevent a race.
+  }
+  try { startAnalytics(PUBLIC_GA_MEASUREMENT_ID) } catch {
+    // A blocked tag must not prevent a race or disable error reporting.
   }
 }

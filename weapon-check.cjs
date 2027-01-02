@@ -12,13 +12,13 @@ for(let k of Object.keys(gear)){
  sim(1/90)
  assert(held===k&&ammo===gear[k].count,'did not pick up '+k)
  if(k==='crown'){
- useItem();assert(invincible===6,'crown')
+ useItem();assert(invincible===4,'crown')
  launch('fizz',racers[1],player,true);run(1)
- assert(stun<=0&&invincible>4.9,'crown defense')
+ assert(stun<=0&&invincible>2.9,'crown defense')
  const oil=items.find(a=>a.kind==='slick')
  player.x=oil.x;player.d=oil.d-.1;sim(1/90)
  assert(stun<=0,'oil protection')
- run(5);assert(!invincible,'expiry')
+ run(3);assert(!invincible,'expiry')
  launch('fizz',racers[1],player,true);run(1)
  assert(stun>0,'defense after expiry')
  }else{

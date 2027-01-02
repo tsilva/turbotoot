@@ -825,8 +825,14 @@ const shieldOrb=ball(world,bubble,0,0,0,2.35,2.35,2.56)
 ring(shieldOrb,new T.MeshBasicMaterial({color:0x98fbff,transparent:true,opacity:.7}),0,0,0,1,.019,'y')
 shieldOrb.visible=false
 function lightning(){
- flash=.48
- for(let r of racers.slice(1))if(!r.done&&!r.out){r.stall=1.65;r.speed*=.46;r.zap=1.14}
+ // Only strike racers in front. A leader gets a short defensive pulse instead.
+ const ahead=racers.slice(1).filter(r=>!r.done&&!r.out&&r.d>player.d)
+ if(!ahead.length){
+ shield=max(shield,1.8);notify('SHOCK GUARD!');sound(284,1370,.41,.19)
+ return
+ }
+ flash=.34
+ for(const r of ahead){r.stall=max(r.stall,.78);r.speed*=.68;r.zap=.82}
  sound(2300,0,.36,.33,'noise');sound(600,49,.46,.17,'sawtooth');notify('STINK SHOCK!',1.06)
 }
 
@@ -843,23 +849,15 @@ box(pad,'#118679',0,0,0,4,.075,5)
 box(pad,'#36e05a',0,.035,0,3.8,.044,4.82)
 for(let i=-1;i<2;i++)for(let s of [-1,1])box(pad,'#f8ff70',s*.789,.07,i*1.52,1.883,.018,.58).rotation.y=-s*.456
 bake(pad)
-function addItem(kind,d,x,b=1){
- const y=(kind==='bean'||powers[kind])?0:.069
- let m=place(({bean,pad,slick,...powers}[kind]).clone(),d,x,y,b)
- world.add(m);items.push({d,x,kind,m,b,last:-1})
-}
-for(let d of [29,182,L+57,L+149,after+53,south+41,south+127,south+194,west-67,length-56]){
- const idx=Math.round(d/32)%3
- addItem('bean',d,[-4.8,0,4.8][idx])
- addItem(d===29?'shield':d===182?'pad':idx===1?'zap':'pad',d,d===29?-4.8:[-4.8,0,4.8][(idx+1)%3])
- if(d===after+53||d===west-67)addItem('slick',d,[-4.8,0,4.8][(idx+2)%3])
-}
-for(let [i,f] of forks.entries())for(let b of [-1,1]){
- const high=highRoad(f+1,b)
- addItem(high?'bean':'pad',f+64,0,b)
- addItem(high?'shield':'slick',f+99,4.6*b,b)
- addItem(high?'zap':'pad',f+133,-3.7*b,b)
- addItem(high?'bean':'slick',f+161,b*2,b)
+// A shared row lock prevents a lane change from collecting a second cube.
+function prizeRow(d,lanes,b=1){
+ const row={last:-1}
+ lanes.forEach((kind,i)=>{
+ if(!kind)return
+ const x=(i-1)*4.85,y=(kind==='bean'||powers[kind])?0:.069
+ const m=place((powers[kind]||{bean,pad,slick}[kind]).clone(),d,x,y,b)
+ world.add(m);items.push({d,x,kind,m,b,row,last:-1})
+ })
 }
 
 for(let i=0;i<6;i++){
@@ -895,18 +893,24 @@ for(const [k,g] of Object.entries(gear)){
  g.tex=badgeArt(k)
  powers[k]=makePrize(k)
 }
-// The opening row and both forks offer weapons even when taking a different line.
-for(const [d,left,mid,right] of [
- [14,'fizz','crown','plunger'],[219,'crown','fizz','plunger'],
- [388,'plunger','crown','fizz'],[after+95,'fizz','plunger','crown'],
- [south+76,'plunger','fizz','crown'],[south+224,'crown','plunger','fizz'],
- [west-23,'fizz','crown','plunger']]){
- for(const [j,k] of [left,mid,right].entries())addItem(k,d,(j-1)*4.85)
+// Leave every boosted landing clear. Gold rings supply the airborne boosts.
+// Five weapon decisions per lap, with the only crown inside the loop exit turn.
+prizeRow(22,['plunger','fizz','plunger'])
+prizeRow(L+loopLen/2,['bean',null,'shield'])
+prizeRow(after+34,['fizz','plunger','crown'])
+prizeRow(south+116,['plunger','fizz','bean'])
+prizeRow(south+212,['pad',null,'slick'])
+prizeRow(west-61,['bean',null,'shield'])
+for(const [i,f] of forks.entries()){
+ const sky=i===0?-1:1,tube=-sky
+ // The upper path rewards aiming for a weapon. The lower path trades that
+ // choice for a fast line. Each branch has a clear lane into the next jump.
+ prizeRow(f+78,i===0?['fizz','bean','plunger']:['zap','plunger','bean'],sky)
+ prizeRow(f+78,['bean','fizz','pad'],tube)
+ prizeRow(f+173,['pad',null,'bean'],sky)
+ prizeRow(f+173,['slick',null,'pad'],tube)
 }
-for(const f of forks)for(const b of [-1,1]){
- addItem('plunger',f+41,-4.75,b);addItem('fizz',f+41,4.75,b)
- addItem('crown',f+41,0,b)
-}
+const crownSeconds=4,shieldSeconds=3
 let dangerLane=0,held='',ammo=0,invincible=0,cooldown=0,nextAttack=0,warning=0,ambusher=null,victims=0
 const shots=[],sparks=[],proj={}
 const red=new T.Group()
@@ -965,7 +969,9 @@ function grab(k){
 function chooseTarget(){
  const available=racers.slice(1).filter(r=>!r.done&&!r.out&&sameRoute(player,r)&&abs(r.d-player.d)<240)
  const ahead=available.filter(r=>r.d>=player.d)
- return (ahead.length?ahead:available).sort((a,b)=>abs(a.d-player.d)-abs(b.d-player.d))[0]
+ const targets=ahead.length?ahead:available
+ const fresh=targets.filter(r=>r.zap<=0&&!shots.some(s=>!s.enemy&&s.dest===r))
+ return (fresh.length?fresh:targets).sort((a,b)=>abs(a.d-player.d)-abs(b.d-player.d))[0]
 }
 function launch(kind,source,dest,enemy=false){
  const dir=dest.d<source.d?-1:1,model=proj[kind].clone()
@@ -979,7 +985,8 @@ function useItem(){
  if(mode!=='racing'||cooldown>0)return
  if(!held){notify('GRAB AN ITEM!',.65);return}
  if(held==='crown'){
- invincible=6;safe=0;stun=0;flash=0;scatter(at(player.d,player.x,player.y+1.6,player.branch),'#ffed3b',32)
+ if(invincible>0)return
+ invincible=crownSeconds;safe=0;stun=0;flash=0;scatter(at(player.d,player.x,player.y+1.6,player.branch),'#ffed3b',32)
  notify('INVINCIBLE!',1.05);sound(296,1610,.46,.22,'triangle')
  }else{
  const target=chooseTarget()
@@ -1022,7 +1029,11 @@ function battle(dt){
  if(invincible>0||shield>0||safe>0){notify('BLOCKED!',.67);sound(678,1172,.19,.15)}
  else{stun=.5;safe=1.2;r.speed*=.69;notify('SPLAT!',.75);sound(215,51,.34,.25,'sawtooth')}
  }else{
- r.stall=s.kind==='plunger'?1.45:.88;r.speed*=s.kind==='plunger'?.42:.59;r.zap=.94;victims++
+ // A volley can hit successive karts without repeatedly stopping one kart.
+ if(r.zap<=0){
+ r.stall=max(r.stall,s.kind==='plunger'?1.15:.56);r.speed*=s.kind==='plunger'?.51:.72
+ }
+ r.zap=.55;victims++
  notify(drivers[r.id].toUpperCase()+' HIT!',.72)
  sound(360,51,.23,.22,'triangle');sound(1100,0,.24,.21,'noise')
  }
@@ -1211,11 +1222,11 @@ function panel(kind){
  $('dialog').hidden=false;$('back').hidden=kind==='help';$('retry').hidden=kind!=='pause'
  if(kind==='help'){
  mode='help';$('heading').textContent='How to play'
- const guide=Object.entries(gear).map(([k,g],i)=>'<div><img alt="" src="'+g.tex.image.toDataURL()+'"><b>'+g.name+'</b>'+['Homing shot','3 shots','6 seconds'][i]+'</div>').join('')
+ const guide=Object.entries(gear).map(([k,g],i)=>'<div><img alt="" src="'+g.tex.image.toDataURL()+'"><b>'+g.name+'</b>'+['Homing shot','3 shots',crownSeconds+' seconds'][i]+'</div>').join('')
  const commands=touchUI()?
  '<p>Hold FART to accelerate or enable Auto fart before racing. Steer with the arrows and tap BOOST for a super fart.</p><p>Tap an item to use it. Hold DRIFT while steering or tap TRICK in the air.</p>':
  '<div class="row"><span>Fart &amp; go</span><kbd>↑ &nbsp; or &nbsp; W</kbd></div><div class="row"><span>Steer</span><kbd>← → &nbsp; or &nbsp; A D</kbd></div><div class="row"><span>Brake</span><kbd>↓ &nbsp; or &nbsp; S</kbd></div><div class="row"><span>Super fart</span><kbd>Space</kbd></div><div class="row"><span>Fire or use item</span><kbd>F &nbsp; or &nbsp; X</kbd></div><div class="row"><span>Drift / air trick</span><kbd>Shift or C</kbd></div><div class="row"><span>Pause</span><kbd>Esc</kbd></div>'
- $('info').innerHTML=commands+'<div class="guide">'+guide+'</div><p>Hold drift as you steer. Release on sparks for a boost, or slide onto a cyan loop rail. Spin in the air for a landing boost. Follow closely to catch a slipstream.</p><p>Knockout cuts the last two racers each lap. Classic keeps all six in play.</p><p>Carry two cubes. Shots seek the closest rival ahead, or behind if you lead. Steer away from incoming shots.</p><p>Beans refill boost. Shields block hits. Pink bolts stun rivals. Glide through gold rings for speed.</p>'
+ $('info').innerHTML=commands+'<div class="guide">'+guide+'</div><p>Hold drift as you steer. Release on sparks for a boost, or slide onto a cyan loop rail. Spin in the air for a landing boost. Follow closely to catch a slipstream.</p><p>Knockout cuts the last two racers each lap. Classic keeps all six in play.</p><p>Take one cube per row. Carry two. Shots seek a fresh rival ahead or fire behind you. Steer away from incoming shots.</p><p>Beans refill boost. Shields block hits for 3 seconds. Bolts slow racers ahead or guard the leader. Aim for gold rings in the air. Find the crown just after the loop.</p>'
  $('primary').textContent='Got it';$('primary').onclick=menu
  }else if(kind==='pause'){
  prevMode=mode;mode='pause';syncMusic();cutSound();keys.clear();holdLock=0;thrustTime=0
@@ -1247,7 +1258,7 @@ function viewMode(racing){
  $('touch').hidden=false;$('weapon').hidden=false
  for(let r of racers)r.k.root.visible=racing
  for(let o of smoke)o.m.visible=false
- for(let it of items){it.last=-1;it.m.visible=racing}
+ for(let it of items){it.last=it.row.last=-1;it.m.visible=racing}
  $('fx').getContext('2d').clearRect(0,0,W,H)
 }
 function menu(){mode='menu';syncMusic(true);viewMode(false);updateAuto();keys.clear();for(const b of document.querySelectorAll('.down'))b.classList.remove('down')}
@@ -1450,14 +1461,15 @@ function sim(dt){
  if(lap()!==oldLap)notify(lap()===3?'FINAL LAP!':'LAP 2!',1.1)
  for(let it of items){
  const cycle=Math.floor((p.d-it.d+length*.5)/length),gap=p.d-it.d-cycle*length
- if((forkIndex(it.d)>=0&&it.b!==p.branch)||p.air||cycle<0||it.last===cycle||gap< -1.5||gap>1.5||abs(p.x-it.x)>(it.kind==='bean'?1.88:gear[it.kind]?2.45:2.35))continue
+ if((forkIndex(it.d)>=0&&it.b!==p.branch)||p.air||cycle<0||it.row.last===cycle||gap< -1.5||gap>1.5||abs(p.x-it.x)>(it.kind==='bean'?1.88:gear[it.kind]?2.4:2.35))continue
  if(gear[it.kind]&&held&&spare)continue
- it.last=cycle
+ if(it.kind==='crown'&&(held==='crown'||spare==='crown'||invincible>0))continue
+ it.last=it.row.last=cycle
  if(pickupColors[it.kind])scatter(at(it.d,it.x,1.9,it.b),pickupColors[it.kind][1],18)
  if(powers[it.kind]){
  it.m.visible=false
  if(gear[it.kind]){grab(it.kind)}
- else if(it.kind==='shield'){shield=7;notify('BUBBLE SHIELD!');sound(284,1370,.41,.19)}
+ else if(it.kind==='shield'){shield=shieldSeconds;notify('BUBBLE SHIELD!');sound(284,1370,.41,.19)}
  else lightning()
  }else if(it.kind==='bean'){
  gas=1;it.m.visible=false;notify('BOOST READY!');sound(720,1460,.28,.22)

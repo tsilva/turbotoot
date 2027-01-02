@@ -11,8 +11,6 @@ module.exports = function monitored(sounds, music, license) {
   assert.match(PUBLIC_SENTRY_DSN, /^https:\/\/[a-f0-9]+@o\d+\.ingest\.de\.sentry\.io\/\d+$/)
   assert.match(PUBLIC_GA_MEASUREMENT_ID, /^G-[A-Z0-9]{8,16}$/)
   const tools = path.join(DELIVERY_ACTIONS,'sentry-browser-assets')
-  const {analyticsBootstrap} = require(path.join(tools,'analytics.mjs'))
-  const analytics = analyticsBootstrap(PUBLIC_GA_MEASUREMENT_ID, ['turbotoot.tsilva.eu'])
   const scratch = path.join(RUNNER_TEMP, 'sentry-browser-assets')
   fs.mkdirSync(scratch, {mode:0o700})
   const js = path.join(scratch,'game.js')
@@ -21,8 +19,9 @@ module.exports = function monitored(sounds, music, license) {
     stdin:{ contents:"import './scripts/monitor.js'\n" + source, sourcefile:'game.js', resolveDir:process.cwd() },
     outfile:js, bundle:true, minify:true, legalComments:'inline', sourcemap:'external',
     nodePaths:[path.join(tools,'node_modules')],
-    banner:{js:'/*!\n' + license + '\n*/'}, footer:{js:analytics},
+    banner:{js:'/*!\n' + license + '\n*/'},
     define:{
+      PUBLIC_GA_MEASUREMENT_ID:JSON.stringify(PUBLIC_GA_MEASUREMENT_ID),
       PUBLIC_SENTRY_DSN:JSON.stringify(PUBLIC_SENTRY_DSN),
       GAME_REVISION:JSON.stringify(GITHUB_SHA),
       __SENTRY_DEBUG__:'false', __SENTRY_TRACING__:'false'
