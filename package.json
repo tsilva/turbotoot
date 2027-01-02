@@ -5,7 +5,8 @@
   "scripts": {
     "build": "node build.cjs",
     "dev": "node build.cjs --local && node serve.cjs",
-    "test": "node build.cjs && node bundle-check.cjs && node prebuilt-check.cjs && node audit.cjs && node stunt-check.cjs && node weapon-check.cjs && node moves-check.cjs",
+    "test": "node build.cjs && node bundle-check.cjs && node prebuilt-check.cjs && node audit.cjs && node stunt-check.cjs && node weapon-check.cjs && node moves-check.cjs && pnpm arena",
+    "arena": "node arena/build.mjs && node arena/test.mjs",
     "build:web": "node build.cjs --web-only"
   },
   "dependencies": {

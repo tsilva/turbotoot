@@ -982,6 +982,7 @@ function launch(kind,source,dest,enemy=false){
  sound(kind==='plunger'?265:442,84,.27,.21,'triangle');sound(1300,0,.2,.17,'noise')
 }
 function useItem(){
+ if(link){if(mode==='racing')link.pulses|=64;return}
  if(mode!=='racing'||cooldown>0)return
  if(!held){notify('GRAB AN ITEM!',.65);return}
  if(held==='crown'){
@@ -1226,7 +1227,7 @@ function panel(kind){
  const commands=touchUI()?
  '<p>Hold FART to accelerate or enable Auto fart before racing. Steer with the arrows and tap BOOST for a super fart.</p><p>Tap an item to use it. Hold DRIFT while steering or tap TRICK in the air.</p>':
  '<div class="row"><span>Fart &amp; go</span><kbd>↑ &nbsp; or &nbsp; W</kbd></div><div class="row"><span>Steer</span><kbd>← → &nbsp; or &nbsp; A D</kbd></div><div class="row"><span>Brake</span><kbd>↓ &nbsp; or &nbsp; S</kbd></div><div class="row"><span>Super fart</span><kbd>Space</kbd></div><div class="row"><span>Fire or use item</span><kbd>F &nbsp; or &nbsp; X</kbd></div><div class="row"><span>Drift / air trick</span><kbd>Shift or C</kbd></div><div class="row"><span>Pause</span><kbd>Esc</kbd></div>'
- $('info').innerHTML=commands+'<div class="guide">'+guide+'</div><p>Hold drift as you steer. Release on sparks for a boost, or slide onto a cyan loop rail. Spin in the air for a landing boost. Follow closely to catch a slipstream.</p><p>Knockout cuts the last two racers each lap. Classic keeps all six in play.</p><p>Take one cube per row. Carry two. Shots seek a fresh rival ahead or fire behind you. Steer away from incoming shots.</p><p>Beans refill boost. Shields block hits for 3 seconds. Bolts slow racers ahead or guard the leader. Aim for gold rings in the air. Find the crown just after the loop.</p>'
+ $('info').innerHTML=commands+'<div class="guide">'+guide+'</div><p>Hold drift as you steer. Release on sparks for a boost, or slide onto a cyan loop rail. Spin in the air for a landing boost. Follow closely to catch a slipstream.</p><p>Online matches fill empty seats with bots. Tap the mode button for offline races. Choose Race with friends in the lobby to share an invite. Knockout cuts the last two racers each lap. Classic keeps all six in play.</p><p>Take one cube per row. Carry two. Shots seek a fresh rival ahead or fire behind you. Steer away from incoming shots.</p><p>Beans refill boost. Shields block hits for 3 seconds. Bolts slow racers ahead or guard the leader. Aim for gold rings in the air. Find the crown just after the loop.</p>'
  $('primary').textContent='Got it';$('primary').onclick=menu
  }else if(kind==='pause'){
  prevMode=mode;mode='pause';syncMusic();cutSound();keys.clear();holdLock=0;thrustTime=0
@@ -1236,19 +1237,29 @@ function panel(kind){
  $('primary').textContent='Resume';$('primary').onclick=resume
  }else{
  mode='finished';syncMusic(true);keys.clear()
- let best;const storageKey=knockout?'tootDuelBest':'turboTootLoopBest'
+ let best;const storageKey=networkRace?'tootOnlineBest':knockout?'tootDuelBest':'turboTootLoopBest'
  try{best=Number(localStorage.getItem(storageKey));if(!cutOut&&(!best||elapsed<best))localStorage.setItem(storageKey,elapsed)}catch{}
  const pos=finalRank||rank()
- $('heading').textContent=cutOut?'Knocked out':pos===1?'You won!':pos+icons[pos-1]+' place'
+ $('heading').textContent=cutOut?(networkRace?'Time up':'Knocked out'):pos===1?'You won!':pos+icons[pos-1]+' place'
  $('info').innerHTML='<div class="row">Race time <strong>'+format(elapsed)+'</strong></div><div class="row">Best time <strong>'+format(min(best||elapsed,elapsed))+'</strong></div>'
- if(cutOut)$('info').textContent='Eliminated on lap '+stage+' • '+format(elapsed)
+ if(cutOut)$('info').textContent=networkRace?'Race time expired':'Eliminated on lap '+stage+' • '+format(elapsed)
  $('info').innerHTML+='<div class="results">'+finalOrder.map((r,j)=>'<div class="result'+(j===pos-1?' you':'')+'"><b>'+(j+1)+'</b><i style="background:'+colors[r.id]+'"></i><span>'+(j===pos-1?'You':drivers[r.id])+'</span><span>'+(r.out?'Out':r.done?format(r.done):r.gap+' m left')+'</span></div>').join('')+'</div>'
  $('primary').textContent='Race again';$('primary').onclick=start
  sound(295,1199,.52,.24,'triangle');sound(1200,100,.42,.3,'noise')
  }
 }
 function resume(){audioOn();mode=prevMode;syncMusic();$('dialog').hidden=true}
-function pause(){if(mode==='pause')resume();else if(['count','racing'].includes(mode))panel('pause')}
+function pause(){
+ if(link){
+ if(!link.state){menu();return}
+ keys.clear()
+ $('dialog').hidden=!$('dialog').hidden
+ $('heading').textContent='Online race';$('info').textContent='The race keeps going while this menu is open.'
+ $('primary').hidden=false;$('primary').textContent='Resume';$('primary').onclick=()=>{$('dialog').hidden=true}
+ $('retry').hidden=true;$('back').hidden=false
+ return
+ }
+ if(mode==='pause')resume();else if(['count','racing'].includes(mode))panel('pause')}
 function viewMode(racing){
  clearBattle()
  $('menu').hidden=racing;$('hud').hidden=!racing;$('full').hidden=racing||!document.fullscreenEnabled;$('pause').hidden=!racing;$('dialog').hidden=true
@@ -1261,8 +1272,150 @@ function viewMode(racing){
  for(let it of items){it.last=it.row.last=-1;it.m.visible=racing}
  $('fx').getContext('2d').clearRect(0,0,W,H)
 }
-function menu(){mode='menu';syncMusic(true);viewMode(false);updateAuto();keys.clear();for(const b of document.querySelectorAll('.down'))b.classList.remove('down')}
+function menu(){
+ leaveRoom()
+ if(networkRace)select(preferred)
+ networkRace=false;drivers.splice(0,6,...baseNames);showType()
+ $('primary').hidden=false;$('retry').onclick=start;$('retry').textContent='Restart race'
+ mode='menu';syncMusic(true);viewMode(false);updateAuto();keys.clear();for(const b of document.querySelectorAll('.down'))b.classList.remove('down')}
+// Online races use a server clock. Only the controls travel upstream.
+const localPort=typeof location!=='undefined'&&location.hostname==='127.0.0.1'&&document.querySelector('meta[name=local-arena]')?.content
+const localArena=/^[0-9]{1,5}$/.test(localPort)
+const hosted=localArena||typeof location!=='undefined'&&location.origin==='https://turbotoot.tsilva.eu'
+const baseNames=drivers.slice()
+let online=hosted,link=null,networkRace=false,preferred=0
+let invite=hosted&&location.hash.match(/^#room\/([0-9a-f]{24})$/)?.[1]||''
+function showType(){
+ $('raceType').textContent=online?(invite?'Friends':'Online'):knockout?'Knockout':'Classic'
+ $('raceType').setAttribute('aria-pressed',String(knockout))
+ $('raceType').dataset.online=online?'yes':'no'
+}
+function leaveRoom(){
+ const old=link
+ link=null
+ if(old){clearInterval(old.timer);old.ws?.close()}
+}
+function netDialog(title,info,label,action){
+ mode='help';syncMusic(true);viewMode(false);keys.clear()
+ $('dialog').hidden=false;$('heading').textContent=title;$('info').textContent=info
+ $('retry').hidden=true;$('back').hidden=false;$('primary').hidden=false
+ $('primary').textContent=label;$('primary').onclick=action
+}
+function networkError(){
+ leaveRoom()
+ netDialog('Race unavailable',invite?'This room may have started or filled up. Try public matchmaking.':'Could not reach the race server. You can retry or race offline.',
+   invite?'Join public race':'Try again',()=>{invite='';history.replaceState(null,'','/');start()})
+ $('retry').hidden=false;$('retry').textContent='Play offline'
+ $('retry').onclick=()=>{online=knockout=false;showType();start()}
+}
+function joinRoom(){
+ leaveRoom();audioOn();showType()
+ netDialog(invite?'Friends race':'Finding racers','Connecting…','',()=>{})
+ $('primary').hidden=true
+ const room=link={last:performance.now(),sent:0,bits:-1,pulses:0,serial:0}
+ try{
+ const ws=room.ws=new WebSocket(localArena?'ws://127.0.0.1:'+localPort+'/ws':'wss://turbotoot-arena.eng-tiago-silva.workers.dev/ws','toot1-'+selection+(invite?'-'+invite:''))
+ ws.onclose=ws.onerror=()=>{if(link===room)networkError()}
+ ws.onmessage=e=>{
+ if(link!==room)return
+ const state=JSON.parse(e.data)
+ room.last=performance.now()
+ if(state.t< -2.25){
+ const people=state.grid.reduce((n,r)=>n+r[1],0)
+ $('heading').textContent=invite?'Friends race':'Online race'
+ $('info').innerHTML='<div class="gridSeats">'+state.grid.map(([id,human])=>'<i style="background:'+colors[id]+'">'+(id===state.id?'YOU':human?'LIVE':'BOT')+'</i>').join('')+'</div><p>'+people+' online • '+(6-people)+' bots • Grid locks in '+Math.ceil(-state.t-2.25)+'s</p>'
+ $('primary').hidden=false
+ $('primary').textContent=room.copied?'Link copied!':invite?'Copy invite link':'Race with friends'
+ $('primary').onclick=async()=>{
+ if(!invite){
+ invite=Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('')
+ history.replaceState(null,'','#room/'+invite);joinRoom()
+ }
+ const current=link
+ try{await navigator.clipboard.writeText(location.href);if(link===current){current.copied=true;$('primary').textContent='Link copied!'}}
+ catch{$('primary').textContent='Share this page URL'}
+ }
+ return
+ }
+ if(!room.state){
+ $('primary').hidden=false
+ preferred=selection;select(state.id);beginRace();networkRace=true
+ }
+ room.state=state
+ for(const [id,human] of state.grid){
+ const name=baseNames[id]+(human?' • LIVE':' • BOT')
+ if(drivers[id]!==name){drivers[id]=name;$('standings').dataset.order=''}
+ }
+ const time=max(0,state.t),old=mode
+ mode=state.t<0?'count':'racing'
+ if(old!==mode)sound(760,760,.48,.21,'square')
+ if(Math.ceil(-state.t/.75)!==Math.ceil(count/.75)&&state.t<0)sound(360,360,.31,.26,'square')
+ count=-state.t;elapsed=time
+ $('signal').textContent=state.t<0?Math.ceil(count/.75):time<.75?'GO!':''
+ if(state.t<0)$('toast').textContent=autoDrive?'AUTO FART ON':touchUI()?'HOLD FART TO GO':'HOLD ↑ TO FART'
+ const [serial,message,index,cycle]=state.own.slice(18)
+ ;[held,spare,ammo,gas,boost,shield,invincible,stun,steer,slide,driftDir,charge,hop,trick,trickTime,draft,lean,rail]=state.own
+ if(serial!==room.serial){room.serial=serial;notify(message);chirp()}
+ if(index>=0)items[index].last=cycle
+ if(state.over||state.grid[state.id][13]){
+ $('dialog').hidden=true;netFrame(0,true)
+ elapsed=state.grid[state.id][13]||time;cutOut=!state.grid[state.id][13]
+ leaveRoom();finish()
+ if(cutOut)$('signal').textContent='TIME UP!'
+ }
+ }
+ room.timer=setInterval(()=>{
+ if(link!==room)return
+ const now=performance.now()
+ if(now-room.last>6500){networkError();return}
+ if(ws.readyState!==1)return
+ const input=Number(autoDrive||keys.has('ArrowUp'))+2*keys.has('ArrowDown')+4*keys.has('ArrowLeft')+8*keys.has('ArrowRight')+
+ 16*(keys.has('KeyC')||keys.has('ShiftLeft')||keys.has('ShiftRight'))
+ if(room.bits===input&&!room.pulses&&now-room.sent<1000)return
+ ws.send(String(input|room.pulses));room.sent=now;room.bits=input;room.pulses=0
+ },40)
+ }catch{networkError()}
+}
+function netFrame(dt,snap=false){
+ const state=link.state,age=clamp((performance.now()-link.last)/1000,0,.1)
+ const blend=snap||state.t<0?1:1-Math.exp(-dt*24)
+ for(const r of racers){
+ const [,,d,x,speed,branch,y,open,tilt,land,air,drift,zap,done]=state.grid[r.id]
+ r.d+=(d+speed*age-r.d)*blend
+ r.x=branch!==r.branch?x:r.x+(x-r.x)*blend
+ r.y+=(y-r.y)*blend
+ Object.assign(r,{speed,branch,open,tilt,land,air:!!air,drift,zap,done})
+ }
+ const {k,id,...position}=racers[0]
+ Object.assign(player,position)
+ for(let i=0;i<state.shots.length;i++){
+ const [kind,target,d,x,y,b,dir,f]=state.shots[i]
+ if(shots[i]?.kind!==kind){
+ if(shots[i])world.remove(shots[i].m)
+ const m=proj[kind].clone();world.add(m);shots[i]={m,kind}
+ sound(395,84,.27,.15,'triangle')
+ }
+ const shot=shots[i];shot.enemy=target===selection
+ place(shot.m,d,x,y+sin(f*PI)*2,b);shot.m.rotateY(dir<0?PI:0);shot.m.rotateZ(f*TAU*1.75)
+ }
+ while(shots.length>state.shots.length)world.remove(shots.pop().m)
+ if(mode!=='racing')return
+ if((sayTime-=dt)<=0)$('toast').textContent=''
+ lastPulse-=dt
+ if((autoDrive||keys.has('ArrowUp')||boost>0)&&!keys.has('ArrowDown')&&stun<=0){
+ if(lastPulse<=0)toot(boost>0?1.32:1)
+ if((puffTimer-=dt)<=0){puff(player,boost>0);puffTimer=.035}
+ }
+ particles(dt)
+}
 function start(){
+ $('primary').hidden=false;$('retry').textContent='Restart race';$('retry').onclick=start
+ if(networkRace){select(preferred);networkRace=false}
+ drivers.splice(0,6,...baseNames);$('standings').dataset.order=''
+ if(online)return joinRoom()
+ beginRace()
+}
+function beginRace(){
  audioOn();resetMoves();viewMode(true);mode='count';syncMusic(true);$('signal').classList.remove('finish');count=2.25;elapsed=0;boost=stun=safe=steer=slide=sayTime=wind=puffTimer=holdLock=thrustTime=0;gas=1;shield=flash=finishClock=finalRank=0;finalOrder=[]
  keys.clear();$('toast').textContent='';$('signal').textContent='3'
  const lineup=racers.slice().sort((a,b)=>mod(a.id-selection,6)-mod(b.id-selection,6))
@@ -1276,9 +1429,10 @@ function start(){
  sound(360,360,.31,.26,'square');lastPulse=0
 }
 $('raceType').onclick=()=>{
- knockout=!knockout;chirp()
- $('raceType').textContent=knockout?'Knockout':'Classic'
- $('raceType').setAttribute('aria-pressed',String(knockout))
+ if(online){online=false;if(invite){invite='';history.replaceState(null,'','/')}}
+ else if(!knockout)knockout=true
+ else{knockout=false;online=hosted}
+ showType();chirp()
 }
 $('start').onclick=start;$('help').onclick=()=>{audioOn();chirp();panel('help')};$('back').onclick=menu;$('pause').onclick=pause;$('retry').onclick=start
 $('prev').onclick=()=>{audioOn();chirp();select(selection-1)};$('next').onclick=()=>{audioOn();chirp();select(selection+1)}
@@ -1296,6 +1450,12 @@ function press(code){
  if(mode==='menu'){if(code==='ArrowLeft')$('prev').click();if(code==='ArrowRight')$('next').click();if(['Enter','Space'].includes(code))start();return}
  if(!$('dialog').hidden){if(code==='Enter'||code==='Space')$('primary').click();return}
  if(!keys.has(code)&&code==='ArrowUp'){holdLock=.17;if(mode==='racing')lastPulse=0}
+ if(link){
+ if(['KeyC','ShiftLeft','ShiftRight'].includes(code))link.pulses|=128
+ if(code==='Space')link.pulses|=32
+ if(code==='KeyF'||code==='KeyX')link.pulses|=64
+ keys.add(code);return
+ }
  if(['KeyC','ShiftLeft','ShiftRight'].includes(code)&&!keys.has(code))stuntPress()
  keys.add(code);if(code==='Space')triggerBoost();if(code==='KeyF'||code==='KeyX')useItem()
 }
@@ -1310,7 +1470,7 @@ for(let b of document.querySelectorAll('[data-key]')){
  b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);audioOn();press(b.dataset.key);b.classList.add('down')}
  b.onlostpointercapture=b.onpointerup=b.onpointercancel=()=>{keys.delete(b.dataset.key);b.classList.remove('down')}
 }
-onblur=()=>{keys.clear();if(mode==='racing'||mode==='count')pause()}
+onblur=()=>{keys.clear();if(link)return;if(mode==='racing'||mode==='count')pause()}
 document.onvisibilitychange=()=>{if(document.hidden)onblur()}
 function laneChoice(r,old,me){
  const s=mod(r.d,length)
@@ -1646,7 +1806,8 @@ function frame(ms){
  eye.fov=mobile?73:54;eye.updateProjectionMatrix();intro(ms*.001)
  }else{
  let left=dt
- while(left>0&&(mode==='racing'||mode==='count')){let sub=min(left,1/90);sim(sub);left-=sub}
+ if(link?.state)netFrame(dt)
+ else while(left>0&&(mode==='racing'||mode==='count')){let sub=min(left,1/90);sim(sub);left-=sub}
  race(elapsed,mode==='pause'?0:dt)
  }
  requestAnimationFrame(frame)

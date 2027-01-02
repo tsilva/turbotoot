@@ -10,3 +10,21 @@ jobs:
     uses: tsilva/.github/.github/workflows/node-pnpm-ci.yml@1564d4b45c69902a016628cadfd9bba1c3f699ff
     with:
       node-version: "24"
+  arena:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1520966559'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: tsilva/.github/.github/actions/setup-node-pnpm@28f2ae357ce4a939337feec443686567e77a7459
+        with:
+          node-version: '24'
+      - run: pnpm arena
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: turbotoot-arena
+          path: dist/arena/arena.mjs
+          retention-days: 1
+          if-no-files-found: error

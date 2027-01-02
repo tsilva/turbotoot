@@ -1,0 +1,18 @@
+name: Arena delivery
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: turbotoot-arena-production
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    if: >-
+      github.ref == 'refs/heads/main' && github.repository_id == '1520966559' &&
+      github.run_attempt == '1' && github.actor_id == '26742' && github.triggering_actor == 'tsilva'
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/turbotoot/.github/workflows/arena-upload.yml@b5ca5950239f60d93195b5901490c221a7d4f717

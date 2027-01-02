@@ -31,4 +31,29 @@ const server = http.createServer((req,res)=>{
   })
   res.end(data)
 })
-server.listen(0,'127.0.0.1',()=>console.log('http://127.0.0.1:'+server.address().port+'/'))
+// A local arena is opt-in. The standalone file and normal preview need no Worker.
+async function listen() {
+  if (process.env.WORKERD) {
+    const {execFileSync,spawn} = require('node:child_process')
+    const {once} = require('node:events')
+    const {createInterface} = require('node:readline')
+    execFileSync(process.execPath,['arena/build.mjs'])
+    const storage=fs.mkdtempSync(process.cwd()+'/dist/arena/preview-')
+    const child=spawn(process.env.WORKERD,['serve','arena/local.capnp','--control-fd=3','--directory-path=storage='+storage],
+      {stdio:['ignore','ignore','inherit','pipe']})
+    const stop=()=>{server.close();child.kill('SIGTERM')}
+    process.once('SIGINT',stop);process.once('SIGTERM',stop);process.once('exit',stop)
+    child.once('close',()=>{server.close();fs.rmSync(storage,{recursive:true})})
+    const input=createInterface({input:child.stdio[3]})
+    try {
+      const [line]=await once(input,'line',{signal:AbortSignal.timeout(10000)})
+      const {port}=JSON.parse(line)
+      if(!Number.isInteger(port)||port<1||port>65535)throw Error('Missing local arena port')
+      const html=routes.get('/')
+      html.data=Buffer.from(html.data.toString().replace('</head>','<meta name="local-arena" content="'+port+'"></head>'))
+      html.gzip=gzipSync(html.data)
+    } catch (e) {stop();throw e}
+  }
+  server.listen(0,'127.0.0.1',()=>console.log('http://127.0.0.1:'+server.address().port+'/'))
+}
+listen()
