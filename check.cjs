@@ -1,6 +1,6 @@
 const fs=require('fs')
 let src=fs.readFileSync('game.js','utf8')
-src=src.replace(/const renderer=new T.WebGLRenderer.*\n/,'const renderer={setPixelRatio(){},setSize(){}}\n').replace('menu();requestAnimationFrame(frame)','menu();')
+src=src.slice(0,src.indexOf('const preparation=buildGame()')).replace(/renderer=new T.WebGLRenderer.*\n/,'renderer={setPixelRatio(){},setSize(){}}\n').replace('requestAnimationFrame(frame)','').trimEnd().slice(0,-1)
 src+=`
 let mind=999,where;
 for(let d=0;d<length;d++){
@@ -46,4 +46,5 @@ for(let strategy of ['idle','forward','steer','boost']){
 `
 const fake=new Proxy(function(){return fake},{get:(t,p)=>p==='then'?undefined:p in t?t[p]:fake})
 Object.assign(global,{matchMedia:()=>({matches:false}),document:{createElement:()=>({getContext:()=>fake}),fonts:{load:()=>new Promise(()=>{}),ready:new Promise(()=>{})},getElementById:()=>({hidden:true,classList:fake,style:{setProperty(){}},dataset:{},setAttribute(){},getContext:()=>fake}),addEventListener(){},querySelectorAll:()=>[]},Path2D:class{constructor(){return fake}},innerWidth:1000,innerHeight:900,devicePixelRatio:1,onresize:null,onblur:null,onkeydown:null,onkeyup:null})
+src+='\n}\nfor(const part of buildGame()){}'
 eval(require('esbuild').buildSync({stdin:{contents:src,resolveDir:process.cwd()},bundle:true,platform:'node',write:false}).outputFiles[0].text)

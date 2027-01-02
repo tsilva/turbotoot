@@ -131,6 +131,40 @@ start()
 const client=link.ws
 client.host.tick(client.now)
 expect(mode==='racing'&&link.state.round===0,'instant start')
+// Render the same constant-speed trajectory with bursty 20 Hz delivery.
+// Compare displayed distance per frame to a perfectly even drive.
+const initialRoom=link
+for(const fps of [60,120]){
+ const sample=t=>({...initialRoom.state,t,grid:initialRoom.state.grid.map(row=>{
+  const out=row.slice()
+  out[2]=80*t;out[4]=80;return out
+ })})
+ link={}
+ function receive(t){const packet=sample(t);bufferState(link,packet);link.state=packet}
+ receive(0);netFrame(0,true)
+ let packet=1,worst=0,oldWorst=0,oldD=0,last=0
+ const delays=[0,.014,.003,.035,.008,.021,.005,.028]
+ for(let frame=1;frame<fps*4;frame++){
+  const now=frame/fps
+  while(packet*.05+delays[packet%delays.length]<=now){
+   last=packet*.05+delays[packet%delays.length];receive(packet++*.05)
+  }
+  const before=player.d,oldBefore=oldD
+  oldD+=(link.state.t*80+80*(now-last)-oldD)*(1-Math.exp(-24/fps))
+  netFrame(1/fps)
+  if(now<.3)continue
+  worst=Math.max(worst,Math.abs((player.d-before)*fps/80-1))
+  oldWorst=Math.max(oldWorst,Math.abs((oldD-oldBefore)*fps/80-1))
+  expect(player.d>=before&&Math.abs(now-elapsed)<.12,'bounded forward motion')
+ }
+ console.log(fps+' Hz worst speed error, previous and current (%)',Math.round(oldWorst*1000)/10,Math.round(worst*1000)/10)
+ expect(worst<.055&&link.frames.length<=9,'steady camera at speed')
+ for(let i=0;i<fps;i++)netFrame(1/fps)
+ expect(player.d<=link.state.t*80+4.41,'cap prediction on packet loss')
+ receive(5);netFrame(1/fps)
+ expect(player.d===400,'resume after a long stall')
+}
+link=initialRoom;netFrame(0,true)
 press('ArrowUp')
 for(let i=1;i<=2200&&link.state.round===0;i++){
  Date.now=()=>client.now+i*50

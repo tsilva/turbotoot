@@ -67,7 +67,7 @@ assert.ok(page.includes('<script defer src="' + app.url + '" crossorigin'))
 assert.ok(page.includes('<link rel="stylesheet" href="' + css.url + '" crossorigin'))
 for (const font of ['nunito.woff2','lilita-one.woff2']) {
   const { url } = assets.get(font)
-  assert.ok(page.includes('href="' + url + '" as="font" type="font/woff2" crossorigin'))
+  assert.equal(page.includes('href="' + url + '" as="font" type="font/woff2" crossorigin'), font === 'lilita-one.woff2')
   assert.ok(css.data.includes(url))
 }
 for (const name of ['race.mp3','farts.wav']) {

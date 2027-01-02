@@ -55,7 +55,7 @@ function web(local = false) {
   for (const font of fonts) {
     const url = publish(font.name + '.woff2', 'font/woff2', font.bytes)
     css = css.replace('data:font/woff2;base64,' + font.name + '_BASE64', url)
-    preload.push('<link rel="preload" href="' + url + '" as="font" type="font/woff2" crossorigin>')
+    if (font.name === 'lilita-one') preload.push('<link rel="preload" href="' + url + '" as="font" type="font/woff2" crossorigin>')
   }
   const styles = publish('game.css', 'text/css',
     esbuild.transformSync(css, {loader:'css', minify:true}).code +
@@ -72,8 +72,10 @@ function web(local = false) {
     '<script defer src="' + app + '" crossorigin fetchpriority="high"></script>',
     ...preload
   ]
-  const page = html.replace(/<style>[\s\S]*?<\/style>/, () => tags.join('\n'))
+  let page = html.replace(/<style>[\s\S]*?<\/style>/, () => tags.join('\n'))
     .replace('<script>SCRIPT_HERE</script>', '')
+  if (!local) page = page.replace('aria-pressed="false">Classic', 'data-online="yes" aria-pressed="false">Online')
+    .replace('aria-label="Race with friends" hidden', 'aria-label="Race with friends"')
   write(output + 'origin/index.html', page)
   write(output + 'origin/robots.txt', '# ' + release + '\nUser-agent: *\nAllow: /\nSitemap: ' + site + '/sitemap.xml\n')
   write(output + 'origin/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<!-- ' + release +

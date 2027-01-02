@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Turbo Toot</title>
 <link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml,FAVICON_SVG">
 <style>
@@ -16,7 +16,7 @@
 @media(max-height:700px){.panel{font-size:min(3.2vw,2.95vh,19px)}.panel h1{font-size:2em}.panel p{margin:.5em 0}.legend{gap:0;margin:.4em 0}}
 @font-face{font-family:Lilita;src:url(data:font/woff2;base64,lilita-one_BASE64)}
 @font-face{font-family:Nun;src:url(data:font/woff2;base64,nunito_BASE64)}
-*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;touch-action:pinch-zoom;user-select:none;-webkit-tap-highlight-color:transparent}
 :root{--ink:#221937;--u:min(1vw,1.63vh);--b:clamp(2px,.3vw,5px);--s:clamp(42px,4.2vw,70px)}
 body{margin:0;height:100dvh;overflow:hidden;background:linear-gradient(#129fee,#65d8ff 32%,#fffccb 59%,#a7e83c);font:clamp(16px,1.6vw,32px) Lilita,sans-serif;color:white}
 [hidden]{display:none!important}
@@ -201,14 +201,67 @@ html,body{overscroll-behavior:none;-webkit-touch-callout:none}
 @media(max-width:420px),(max-height:490px){#options button{padding-inline:.6em}#help svg{display:none}}
 .gridSeats{display:grid;grid-template-columns:repeat(3,1fr);gap:.6em;margin:1.2em auto}
 .gridSeats i{color:white;border:.14em solid var(--ink);border-radius:.7em;padding:.6em .2em;text-shadow:0 .09em .08em #231431;-webkit-text-stroke:.05em var(--ink);font:normal 1.14em Lilita}
-</style></head><body>
+#garage,#vista{position:absolute;width:100%;height:100%;overflow:hidden;pointer-events:none}
+#ride{position:absolute;left:72%;top:48%;width:min(48vw,82vh);height:auto;transform:translate(-50%,-50%);overflow:visible;color:#ff2521}
+@media(max-aspect-ratio:1/1){#ride{left:50%;top:66%;width:min(95vw,48dvh)}}
+@media(prefers-reduced-motion:no-preference){#rider{animation:bob 1.15s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-5px) rotate(1deg)}}}
+#touch,#weapon,#stunt{touch-action:none}
+</style></head><body><main>
 <svg style="position:absolute;width:0;height:0"><defs>
 <path id="arrow" d="M5 4l5-3 11 11-11 11-5-3 8-8z"/>
 <path id="audio" d="M1 8h5l6-5v18l-6-5H1zM14 8l2-2q6 6 0 12l-2-2q4-4 0-8m4-4 2-2q9 10 0 20l-2-2q7-8 0-16"/>
 <path id="quiet" d="M1 8h5l6-5v18l-6-5H1zM14 9l2-2 3 3 3-3 2 2-3 3 3 3-2 2-3-3-3 3-2-2 3-3z"/>
 <path id="expand" d="M2 2h8v3H5v5H2zm20 0v8h-3V5h-5V2zm0 20h-8v-3h5v-5h3zM2 22v-8h3v5h5v3z"/>
 </defs></svg>
-<canvas id="world"></canvas><canvas id="fx"></canvas><div id="shade"></div>
+<div id="garage" aria-hidden="true">
+<svg id="vista" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice">
+<defs>
+<path id="puff" d="M0 0q-34-46 17-44q32-83 87-10q40-25 55 17q39-8 39 37" fill="#fffdf3"/>
+<pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse"><path fill="#fff" d="M0 0h32v32H0zM32 32h32v32H32z"/></pattern>
+</defs>
+<use href="#puff" x="30" y="130"/><use href="#puff" x="480" y="200"/><use href="#puff" x="990" y="130"/>
+<path fill="#57c697" d="M0 390Q50 96 200 330Q245 175 360 328Q540 40 643 341Q744 180 856 375Q940 175 1010 314Q1150 59 1200 344V500H0"/>
+<path fill="#a2e737" d="M0 342Q150 443 560 364T1200 345V700H0"/>
+<path fill="#ff5241" stroke="#fffbea" stroke-width="14" d="M-400 700Q1070 375 375 359Q1050 354 1600 700Z"/>
+<path fill="#685e83" d="M-250 700Q1030 379 375 359Q1065 359 1450 700Z"/>
+<path fill="#fff4dd" d="M320 700L695 512L413 700M720 481l25-31-13 30M984 700L884 534L1070 700"/>
+<path fill="url(#grid)" opacity=".19" d="M0 602h1200v98H0z"/>
+</svg>
+<svg id="ride" viewBox="0 0 520 440">
+<defs>
+<radialGradient id="choc" cx=".28" cy=".2" r=".78"><stop stop-color="#f99747"/><stop offset=".62" stop-color="#bb5625"/><stop offset="1" stop-color="#78301e"/></radialGradient>
+<linearGradient id="gloss" x2="0" y2="1"><stop stop-color="white" stop-opacity=".5"/><stop offset=".46" stop-color="white" stop-opacity="0"/><stop offset="1" stop-color="#280523" stop-opacity=".42"/></linearGradient>
+<g id="tyre" stroke-width="8"><rect x="-63" y="-56" width="111" height="112" rx="43" fill="#39334a"/><ellipse rx="39" ry="56" cx="15" fill="#514862"/><ellipse rx="27" ry="39" cx="16" fill="#ffb310"/><ellipse rx="11" ry="19" cx="17" fill="#fff474"/><path stroke="#6f647e" d="M-33-36l18 3m-32 19 22 5m-22 17 20 6"/></g>
+<g id="eye" fill="white" stroke="none"><ellipse rx="27" ry="34"/><ellipse cx="-5" cy="3" rx="17" ry="24" fill="#251831"/><circle cx="-11" cy="-7" r="7"/><circle cy="11" r="3"/></g>
+<path id="nose" d="M71 345Q77 274 138 268L240 263Q288 262 326 358L262 387L65 373Z"/>
+</defs>
+<ellipse fill="#271740" opacity=".37" cx="260" cy="395" rx="211" ry="31"/>
+<path fill="#d2ff3f" stroke="#a2dd1e" stroke-width="6" d="M382 300q90-6 88-51c80 25 80-63 40-57c35-72-75-73-62 1q-50-6-29 46z"/>
+<g stroke="#221730" stroke-width="9" stroke-linejoin="round" stroke-linecap="round">
+<use href="#tyre" x="101" y="343"/>
+<path fill="currentColor" d="M331 341l-1-96 106-11 13 27-44 10 5 64z"/>
+<path fill="#231630" d="M65 358L311 397L440 348L345 292Z"/>
+<use href="#tyre" x="410" y="325"/>
+<g transform="translate(0 -23)"><g id="rider">
+<path fill="currentColor" d="M314 155l83-48-15 35 33 16-96 27z"/>
+<path fill="url(#choc)" d="M146 207Q113 165 174 124Q165 86 220 70Q265 60 229 18Q313 20 309 99Q369 110 348 176C428 285 298 309 194 284Q77 260 146 207Z"/>
+<path stroke="#ffbc70" stroke-width="11" d="M204 111l14-10m16-9 3-2"/>
+<path fill="currentColor" d="M132 167Q208 121 352 139L350 165Q212 151 133 193Z"/>
+<path fill="none" stroke="#fff9cd" stroke-width="6" d="M138 179Q221 137 345 152"/>
+<use href="#eye" x="178" y="217"/><use href="#eye" x="268" y="207"/>
+<path fill="#351025" stroke-width="6" d="M206 247l48-7q-17 43-48 7Z"/>
+<path stroke="#ff8465" stroke-width="12" d="M152 249l9-2m136-14 13-3"/>
+</g></g>
+<path fill="none" stroke-width="17" d="M115 303q39-73 147-10"/>
+<g fill="ivory"><circle cx="123" cy="277" r="24"/><circle cx="265" cy="270" r="26"/></g>
+<use href="#nose" fill="currentColor"/><use href="#nose" stroke="none" fill="url(#gloss)"/>
+<path fill="ivory" stroke="none" d="M146 271l46-3q-25 26-19 93l-52-5q-5-49 25-85"/>
+<g fill="#ffea68"><circle cx="94" cy="316" r="18"/><circle cx="225" cy="322" r="22"/></g>
+<path stroke="white" stroke-width="11" d="M220 316h3M94 310h1"/>
+<path fill="currentColor" d="M50 337l240 19-1 35-242-22Z"/>
+<use href="#tyre" x="324" y="356"/>
+</g></svg></div>
+<canvas id="world" hidden></canvas><canvas id="fx"></canvas><div id="shade"></div>
 <section id="menu">
 <div id="left"><canvas id="logo" width="1300" height="760" role="img" aria-label="Turbo Toot"></canvas>
 <button class="pill go" id="start">Start Race <svg viewBox="0 0 35 24"><use href="#arrow"/><use href="#arrow" x="13"/></svg></button>
@@ -231,4 +284,4 @@ html,body{overscroll-behavior:none;-webkit-touch-callout:none}
 <button id="pause" class="circle" hidden aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M4 3H10V21H4ZM14 3H20V21H14Z"/></svg></button>
 </div>
 <section id="dialog" hidden><div class="panel"><h1 id="heading" class="outline"></h1><div id="info"></div><button class="pill go" id="primary"></button><button class="pill" id="retry">Restart race</button><button class="pill" id="back">Main menu</button></div></section>
-<script>SCRIPT_HERE</script></body></html>
+</main><script>SCRIPT_HERE</script></body></html>
