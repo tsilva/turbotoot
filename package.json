@@ -9,7 +9,7 @@
     "build:web": "node build.cjs --web-only"
   },
   "dependencies": {
-    "@fontsource/lilita-one": "5.2.5",
+    "@fontsource/lilita-one": "6.0.0",
     "@fontsource/nunito": "5.2.5",
     "three": "0.174.0"
   },
