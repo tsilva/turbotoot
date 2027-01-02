@@ -12,8 +12,8 @@ importers:
         specifier: 5.2.5
         version: 5.2.5
       '@fontsource/nunito':
-        specifier: 5.2.5
-        version: 5.2.5
+        specifier: 6.0.2
+        version: 6.0.2
       three:
         specifier: 0.174.0
         version: 0.174.0
@@ -183,8 +183,8 @@ packages:
   '@fontsource/lilita-one@5.2.5':
     resolution: {integrity: sha512-TkBlCDDJtYz+2g4yC55ZfQsAdQkgCrPz2VZAA8L+KJputlXy2+TQ2s5qH2Kdx48BGg71RkWateCCHLUtltgEbw==}
 
-  '@fontsource/nunito@5.2.5':
-    resolution: {integrity: sha512-KeB3US1uHB3GpVo0FewYRtHpG+UZJiRqu4xzvCRkZ8ceJPTx7lf0ZsKKWpvXCMALUJSeaD/ol/BSvLaqli5ZRQ==}
+  '@fontsource/nunito@6.0.2':
+    resolution: {integrity: sha512-MFhvsl+AgWl63KousEHUOQ0Dz+r+5fioOsal3kXdsNEf6ojWCpH8fEKhgpbSUST9+tyZ/CBZbm+zLi23vht+RA==}
 
   esbuild@0.25.12:
     resolution: {integrity: sha512-bbPBYYrtZbkt6Os6FiTLCTFxvq4tt3JKall1vRwshA3fdVztsLAatFaZobhkBC8/BrPetoa0oksYoKXoG4ryJg==}
@@ -276,7 +276,7 @@ snapshots:
 
   '@fontsource/lilita-one@5.2.5': {}
 
-  '@fontsource/nunito@5.2.5': {}
+  '@fontsource/nunito@6.0.2': {}
 
   esbuild@0.25.12:
     optionalDependencies:
