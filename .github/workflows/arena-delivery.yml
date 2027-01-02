@@ -1,6 +1,15 @@
 name: Arena delivery
 on:
   workflow_dispatch:
+    inputs:
+      previous:
+        description: Verified active Worker version UUID for rollback
+        type: string
+        required: true
+      module_sha256:
+        description: Reviewed arena.mjs SHA-256 from the exact push CI artifact
+        type: string
+        required: true
 permissions: {}
 concurrency:
   group: turbotoot-arena-production
@@ -15,4 +24,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/turbotoot/.github/workflows/arena-upload.yml@b5ca5950239f60d93195b5901490c221a7d4f717
+    uses: tsilva/turbotoot/.github/workflows/arena-upload.yml@bef2982888fa40def7ae1ae6550bdd5ab78774e3
+    with:
+      previous: ${{ inputs.previous }}
+      module_sha256: ${{ inputs.module_sha256 }}
